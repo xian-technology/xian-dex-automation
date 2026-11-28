@@ -393,3 +393,9 @@ The recovery smoke report includes each validator's receipt outcomes and heights
 immediately before and after token balance reads. These are observations around
 the read, not a claim that the state query was pinned to a particular height.
 Balance mismatches remain failures even when those observed heights differ.
+
+## Hybrid Xian accounts
+
+Set `wallet.active_backup_file` to the encrypted active Xian credential for a provisioned keeper. Put its password in `XIAN_DEX_AUTOMATION_BACKUP_PASSWORD`, or name another variable in `wallet.backup_password_env`. Clear legacy signer inputs when using the file. The keeper address in the strategy contract must match. The bootstrap owner can independently use `XIAN_ACTIVE_BACKUP_FILE` and `XIAN_BACKUP_PASSWORD`.
+
+For a historical credential without a wire-policy marker, set `XIAN_ACCOUNT_POLICY_VERSION` to the confirmed chain policy (`1` or `2`). A native credential generated for policy 2 carries its own marker. Keep the offline master and recovery material separate from the active signer.
