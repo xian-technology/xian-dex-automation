@@ -901,7 +901,7 @@ provides-extras = ["hybrid"]
 
 [[package]]
 name = "xian-tech-compiler-core"
-version = "0.2.1"
+version = "0.2.2"
 source = { directory = "../xian-contracting/packages/xian-compiler-core" }
 
 [[package]]
