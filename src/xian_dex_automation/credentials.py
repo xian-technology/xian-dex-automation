@@ -18,9 +18,13 @@ def credential_source(
 ) -> tuple[str | None, str | None]:
     environment = os.environ if env is None else env
     wallet = config.wallet
+    key_file = environment.get(wallet.private_key_file_env) or wallet.private_key_file
+    if wallet.active_backup_file:
+        if environment.get(wallet.private_key_env) or key_file:
+            raise ValueError("choose exactly one credential source for a hybrid keeper")
+        return "active_backup", str(wallet.active_backup_file)
     if environment.get(wallet.private_key_env):
         return "environment", wallet.private_key_env
-    key_file = environment.get(wallet.private_key_file_env) or wallet.private_key_file
     if key_file is not None:
         return "file", str(key_file)
     return None, None
@@ -28,6 +32,8 @@ def credential_source(
 
 def describe_credential_source(config_path: str | Path) -> dict[str, str | None]:
     kind, source = credential_source(load_config(config_path))
+    if kind == "active_backup":
+        kind = "file"
     if kind == "file":
         source = str(Path(source).resolve())
     return {"kind": kind, "source": source}

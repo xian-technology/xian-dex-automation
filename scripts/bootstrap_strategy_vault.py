@@ -13,6 +13,7 @@ from typing import Any
 
 from contracting.compilation.artifacts import compile_contract_source
 from xian_py import Wallet, Xian, chi_to_supply
+from xian_py.signers import load_signing_wallet
 
 from xian_dex_automation.config import (
     AutomationConfig,
@@ -89,7 +90,31 @@ def _owner_key(network: dict[str, Any], explicit: str | None) -> str:
     return founder
 
 
+def _require_registered_keeper(client, keeper) -> None:
+    from xian_py.hybrid import HybridWallet, committed_policy_version
+
+    policy = client.get_state("_accounts", "policy")
+    if policy is None or committed_policy_version(policy) == 1:
+        return
+    if not isinstance(keeper, HybridWallet):
+        raise BootstrapError("the strict chain requires a registered hybrid keeper before funding")
+    record = client.get_state("_accounts", "records", keeper.public_key)
+    if record != keeper.public_record:
+        raise BootstrapError("the strict chain requires a registered hybrid keeper before funding")
+    keeper.with_committed_policy(policy, record)
+
+
+def _is_active_backup(path: Path) -> bool:
+    return path.exists() and path.read_text(encoding="utf-8").lstrip().startswith("{")
+
+
 def _keeper_wallet(path: Path, *, execute: bool) -> tuple[Wallet, bool]:
+    if _is_active_backup(path):
+        return load_signing_wallet(
+            active_backup_file=path,
+            policy_version=os.environ.get("XIAN_ACCOUNT_POLICY_VERSION"),
+            backup_password=os.environ.get("XIAN_DEX_AUTOMATION_BACKUP_PASSWORD"),
+        ), False
     if path.exists():
         private_key = path.read_text(encoding="utf-8").strip()
         if not private_key:
@@ -156,10 +181,13 @@ def _service_config(
     keeper_address: str,
 ) -> AutomationConfig:
     strategy = _strategy_config(args, keeper_address)
+    keeper_path = args.keeper_private_key_file.resolve()
+    hybrid_keeper = _is_active_backup(keeper_path)
     return AutomationConfig(
         network=NetworkConfig(rpc_url=rpc_url, chain_id=chain_id),
         wallet=WalletConfig(
-            private_key_file=args.keeper_private_key_file.resolve(),
+            private_key_file=None if hybrid_keeper else keeper_path,
+            active_backup_file=keeper_path if hybrid_keeper else None,
             execute=False,
         ),
         custody=CustodyConfig(
@@ -207,9 +235,7 @@ def _assert_existing_strategy(existing: dict[str, Any], expected: StrategyVaultC
                     f"existing vault {key} mismatch: expected {value}, got {actual}"
                 )
         elif actual != value:
-            raise BootstrapError(
-                f"existing vault {key} mismatch: expected {value}, got {actual}"
-            )
+            raise BootstrapError(f"existing vault {key} mismatch: expected {value}, got {actual}")
 
 
 def _canonical_source_digest(*, module_name: str, source: str) -> str:
@@ -300,9 +326,7 @@ async def _prepare_exercise(
         )
         estimated_chi = int(estimate["estimated"])
         supplied_chi = chi_to_supply(estimated_chi)
-        chi_cost = int(
-            await dex.client.contract("chi_cost").call("current_value")
-        )
+        chi_cost = int(await dex.client.contract("chi_cost").call("current_value"))
         required_currency = _required_keeper_currency(
             chi=supplied_chi,
             chi_cost=chi_cost,
@@ -421,7 +445,16 @@ def main(argv: list[str] | None = None) -> int:
     network = _read_network(args.network.expanduser().resolve())
     rpc_url = _rpc_url(network, args.rpc_url)
     chain_id = network.get("chain_id")
-    owner_wallet = Wallet(_owner_key(network, args.owner_private_key))
+    owner_backup = os.environ.get("XIAN_ACTIVE_BACKUP_FILE")
+    owner_wallet = load_signing_wallet(
+        private_key=(args.owner_private_key or os.environ.get("XIAN_DEX_VAULT_OWNER_PRIVATE_KEY"))
+        if owner_backup
+        else _owner_key(network, args.owner_private_key),
+        active_backup_file=owner_backup,
+        policy_version=os.environ.get("XIAN_ACCOUNT_POLICY_VERSION") if owner_backup else None,
+        backup_password=os.environ.get("XIAN_BACKUP_PASSWORD") if owner_backup else None,
+        chain_id=chain_id,
+    )
     keeper_wallet, keeper_was_generated = _keeper_wallet(
         args.keeper_private_key_file.expanduser().resolve(),
         execute=args.execute,
@@ -451,6 +484,7 @@ def main(argv: list[str] | None = None) -> int:
         chain_id=chain_id,
         wallet=owner_wallet,
     ) as owner_client:
+        _require_registered_keeper(owner_client, keeper_wallet)
         existing_source = owner_client.get_contract_source(args.contract_name)
         deployed_now = existing_source is None
         if existing_source is None:
@@ -460,9 +494,7 @@ def main(argv: list[str] | None = None) -> int:
                 source,
                 keeper_wallet.public_key,
             )
-            payload["writes"].append(
-                {"deploy": _require_success("vault deployment", deployed)}
-            )
+            payload["writes"].append({"deploy": _require_success("vault deployment", deployed)})
         else:
             _verify_reusable_source(
                 module_name=args.contract_name,
@@ -490,18 +522,14 @@ def main(argv: list[str] | None = None) -> int:
                 to=args.contract_name,
                 wait_for_tx=True,
             )
-            payload["writes"].append(
-                {"approve": _require_success("vault approval", approved)}
-            )
+            payload["writes"].append({"approve": _require_success("vault approval", approved)})
             deposited = owner_client.contract(args.contract_name).send(
                 "deposit",
                 token=args.src,
                 amount=deposit_delta,
                 wait_for_tx=True,
             )
-            payload["writes"].append(
-                {"deposit": _require_success("vault deposit", deposited)}
-            )
+            payload["writes"].append({"deposit": _require_success("vault deposit", deposited)})
 
         status = owner_client.contract(args.contract_name).call("get_strategy")
         if status.get("paused") is not False:
@@ -511,9 +539,7 @@ def main(argv: list[str] | None = None) -> int:
                     value=False,
                     wait_for_tx=True,
                 )
-                payload["writes"].append(
-                    {"unpause": _require_success("vault unpause", unpaused)}
-                )
+                payload["writes"].append({"unpause": _require_success("vault unpause", unpaused)})
             elif args.execute_swap:
                 raise BootstrapError(
                     "reused vault is paused; review get_strategy() and pass "
@@ -555,9 +581,7 @@ def main(argv: list[str] | None = None) -> int:
             "minimum_floor": str(args.keeper_gas_funding),
             "supplied_chi": exercise_plan.supplied_chi,
             "chi_cost": exercise_plan.chi_cost,
-            "required_from_estimate": str(
-                exercise_plan.required_currency
-            ),
+            "required_from_estimate": str(exercise_plan.required_currency),
             "target_balance": str(funding_target),
             "balance_before": str(keeper_balance),
             "top_up": str(top_up),
@@ -573,15 +597,11 @@ def main(argv: list[str] | None = None) -> int:
                 "keeper funding",
                 funded,
             )
-            payload["writes"].append(
-                {"keeper_funding": funding_details["submission"]}
-            )
+            payload["writes"].append({"keeper_funding": funding_details["submission"]})
     payload["keeper_funding"] = funding_details
     payload["dry_run"] = exercise_plan.details
     if args.execute_swap:
-        payload["execution"] = asyncio.run(
-            _exercise(service_config, exercise_plan)
-        )
+        payload["execution"] = asyncio.run(_exercise(service_config, exercise_plan))
 
     with Xian(
         rpc_url,

@@ -37,6 +37,8 @@ class DexConfig(BaseModel):
 
 
 class WalletConfig(BaseModel):
+    active_backup_file: Path | None = None
+    backup_password_env: str = "XIAN_DEX_AUTOMATION_BACKUP_PASSWORD"
     private_key_env: str = "XIAN_DEX_AUTOMATION_PRIVATE_KEY"
     private_key_file: Path | None = None
     private_key_file_env: str = "XIAN_DEX_AUTOMATION_PRIVATE_KEY_FILE"
@@ -187,6 +189,10 @@ def normalize_config_paths(
     )
     normalized.wallet.private_key_file = _resolve_optional_relative_path(
         normalized.wallet.private_key_file,
+        base_dir=config_dir,
+    )
+    normalized.wallet.active_backup_file = _resolve_optional_relative_path(
+        normalized.wallet.active_backup_file,
         base_dir=config_dir,
     )
     return normalized

@@ -119,3 +119,17 @@ def test_cli_requires_explicit_config():
     with pytest.raises(SystemExit) as exc:
         main([])
     assert exc.value.code == 2
+
+
+def test_active_backup_source_is_visible_without_decrypting_it(tmp_path, monkeypatch):
+    from xian_dex_automation.credentials import describe_credential_source
+
+    cfg = tmp_path / "config.yaml"
+    cfg.write_text("wallet:\n  active_backup_file: keeper.json\n")
+    assert describe_credential_source(cfg) == {
+        "kind": "file",
+        "source": str(tmp_path / "keeper.json"),
+    }
+    monkeypatch.setenv("XIAN_DEX_AUTOMATION_PRIVATE_KEY", "other")
+    with pytest.raises(ValueError, match="exactly one"):
+        describe_credential_source(cfg)
