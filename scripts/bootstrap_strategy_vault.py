@@ -90,6 +90,20 @@ def _owner_key(network: dict[str, Any], explicit: str | None) -> str:
     return founder
 
 
+def _require_registered_keeper(client, keeper) -> None:
+    from xian_py.hybrid import HybridWallet, committed_policy_version
+
+    policy = client.get_state("_accounts", "policy")
+    if policy is None or committed_policy_version(policy) == 1:
+        return
+    if not isinstance(keeper, HybridWallet):
+        raise BootstrapError("the strict chain requires a registered hybrid keeper before funding")
+    record = client.get_state("_accounts", "records", keeper.public_key)
+    if record != keeper.public_record:
+        raise BootstrapError("the strict chain requires a registered hybrid keeper before funding")
+    keeper.with_committed_policy(policy, record)
+
+
 def _is_active_backup(path: Path) -> bool:
     return path.exists() and path.read_text(encoding="utf-8").lstrip().startswith("{")
 
@@ -470,6 +484,7 @@ def main(argv: list[str] | None = None) -> int:
         chain_id=chain_id,
         wallet=owner_wallet,
     ) as owner_client:
+        _require_registered_keeper(owner_client, keeper_wallet)
         existing_source = owner_client.get_contract_source(args.contract_name)
         deployed_now = existing_source is None
         if existing_source is None:

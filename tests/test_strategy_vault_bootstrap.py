@@ -321,3 +321,21 @@ def test_keeper_backup_preserves_address_and_empty_file_is_not_replaced(tmp_path
     with pytest.raises(bootstrap.BootstrapError, match="restore custody"):
         bootstrap._keeper_wallet(path, execute=True)
     assert path.read_text() == ""
+
+
+def test_strict_network_requires_registered_keeper_before_funding():
+    from unittest.mock import Mock
+
+    from xian_py.account_master import MasterAccountTransitionDraft
+    from xian_py.hybrid import HybridWallet
+    from xian_py.wallet import Wallet
+
+    policy = {"version": 2, "transition_chi": 1000}
+    keeper = HybridWallet(MasterAccountTransitionDraft.create("local-test").active)
+    client = Mock()
+    client.get_state.side_effect = [policy, policy, None, policy, keeper.public_record]
+    with pytest.raises(bootstrap.BootstrapError, match="registered hybrid keeper"):
+        bootstrap._require_registered_keeper(client, Wallet())
+    with pytest.raises(bootstrap.BootstrapError, match="registered hybrid keeper"):
+        bootstrap._require_registered_keeper(client, keeper)
+    bootstrap._require_registered_keeper(client, keeper)
