@@ -40,7 +40,9 @@ jobs:
 
       - name: Validate service
         run: |
-          uv sync --no-sources --extra dev
+          uv lock --no-sources
+          uvx --from uv==0.13.10 uv audit --frozen
+          uv sync --frozen --extra dev
           uv run --no-sources --extra dev ruff check .
           uv run --no-sources --extra dev pytest
           uv run --no-sources --extra dev python -m compileall src tests

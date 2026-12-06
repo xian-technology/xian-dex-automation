@@ -35,7 +35,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           repository: ${{ github.repository_owner }}/xian-py
-          ref: 5679ebcbb5f5f39efa2a6dc0fe6806381982db93
+          ref: 789d419751148782e507da3d5fdcfdc36f09b342
           path: xian-py
 
       - name: Install uv
@@ -47,6 +47,9 @@ jobs:
         uses: actions/setup-python@v6
         with:
           python-version: ${{ matrix.python-version }}
+
+      - name: Audit locked Python dependencies
+        run: uvx --from uv==0.13.10 uv audit --frozen
 
       - name: Sync locked workspace dependencies
         run: uv sync --locked --extra dev
