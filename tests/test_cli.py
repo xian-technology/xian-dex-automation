@@ -2,8 +2,20 @@ from __future__ import annotations
 
 import pytest
 
-from xian_dex_automation.cli import is_loopback_host, validate_serve_host
+from xian_dex_automation.cli import is_loopback_host, main, validate_serve_host
 from xian_dex_automation.service import ADMIN_TOKEN_ENV
+
+
+@pytest.mark.parametrize("config_first", [True, False])
+def test_validate_config_accepts_config_on_either_side_of_command(tmp_path, capsys, config_first):
+    config = tmp_path / "custom.yaml"
+    config.write_text("database_path: custom.sqlite\n", encoding="utf-8")
+    option = ["--config", str(config)]
+    command = ["validate-config"]
+
+    main(option + command if config_first else command + option)
+
+    assert f"db={tmp_path / 'custom.sqlite'}" in capsys.readouterr().out
 
 
 @pytest.mark.parametrize("host", ["127.0.0.1", "localhost", "::1", "[::1]"])

@@ -28,24 +28,25 @@ def validate_serve_host(host: str) -> None:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="xian-dex-automation")
-    parser.add_argument(
+    config_option = argparse.ArgumentParser(add_help=False)
+    config_option.add_argument(
         "--config",
-        default="config.yaml",
-        help="path to config YAML",
+        default=argparse.SUPPRESS,
+        help="path to config YAML (default: config.yaml)",
     )
+    parser = argparse.ArgumentParser(prog="xian-dex-automation", parents=[config_option])
     subparsers = parser.add_subparsers(dest="command", required=True)
 
-    subparsers.add_parser("validate-config")
+    subparsers.add_parser("validate-config", parents=[config_option])
 
-    worker = subparsers.add_parser("run-worker")
+    worker = subparsers.add_parser("run-worker", parents=[config_option])
     worker.add_argument(
         "--log-level",
         default="INFO",
         choices=["DEBUG", "INFO", "WARNING", "ERROR"],
     )
 
-    serve = subparsers.add_parser("serve")
+    serve = subparsers.add_parser("serve", parents=[config_option])
     serve.add_argument("--host", default="127.0.0.1")
     serve.add_argument("--port", type=int, default=8787)
     serve.add_argument("--with-worker", action="store_true")
@@ -66,7 +67,7 @@ async def run_worker(config_path: str) -> None:
 
 def main(argv: list[str] | None = None) -> None:
     parser = build_parser()
-    args = parser.parse_args(argv)
+    args = parser.parse_args(argv, namespace=argparse.Namespace(config="config.yaml"))
 
     if args.command == "validate-config":
         config = load_config(args.config)
