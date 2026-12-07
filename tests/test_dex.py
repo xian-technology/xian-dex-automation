@@ -111,6 +111,8 @@ def test_quote_floors_output_to_the_token_precision_like_the_router(metadata, ex
         ({"precision": 6}, 6),
         ({"precision": 0}, 0),
         ({"precision": -1}, None),
+        ({"precision": False}, None),
+        ({"precision": True}, None),
         ({"precision": "8"}, None),
         (["precision", 8], None),
     ],
@@ -131,6 +133,27 @@ def test_quote_without_token_metadata_keeps_the_unrounded_output() -> None:
     quote = asyncio.run(dex.quote_exact_in(snapshot, src="currency", amount_in=Decimal(1)))
 
     assert quote == Decimal("0." + "3" * 30)
+
+
+def test_quote_uses_the_same_rounded_input_as_the_router() -> None:
+    dex = DexClient(AutomationConfig())
+    dex._client = MetadataClient({"con_input": {"precision": 0}})
+    dex.trade_fee_bps = AsyncMock(return_value=0)
+    snapshot = PairSnapshot(1, "con_input", "con_token", Decimal("2"), Decimal("3"))
+
+    quote = asyncio.run(dex.quote_exact_in(snapshot, src="con_input", amount_in=Decimal("1.9")))
+
+    assert quote == Decimal(1)
+
+
+def test_quote_rejects_input_below_one_source_token_unit() -> None:
+    dex = DexClient(AutomationConfig())
+    dex._client = MetadataClient({"con_input": {"precision": 0}})
+    dex.trade_fee_bps = AsyncMock(return_value=0)
+    snapshot = PairSnapshot(1, "con_input", "con_token", Decimal("2"), Decimal("3"))
+
+    with pytest.raises(DexAutomationError, match="rounds to zero"):
+        asyncio.run(dex.quote_exact_in(snapshot, src="con_input", amount_in=Decimal("0.9")))
 
 
 def test_swap_exact_in_preserves_decimal_payloads() -> None:

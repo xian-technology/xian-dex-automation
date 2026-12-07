@@ -254,9 +254,12 @@ class DexClient:
         amount_in: Decimal,
     ) -> Decimal:
         reserve_in, reserve_out, token_out = snapshot.reserves_for_src(src)
-        fee_bps = await self.trade_fee_bps()
         if reserve_in <= 0 or reserve_out <= 0:
             raise DexAutomationError("pair has insufficient liquidity")
+        amount_in = floor_to_precision(amount_in, await self.token_precision(src))
+        if amount_in <= 0:
+            raise DexAutomationError("input amount rounds to zero at the source token's precision")
+        fee_bps = await self.trade_fee_bps()
         amount_in_with_fee = ContractingDecimal(with_basis_points(amount_in, 10_000 - fee_bps))
         numerator = amount_in_with_fee * ContractingDecimal(canonical_fixed(reserve_out))
         denominator = ContractingDecimal(canonical_fixed(reserve_in)) + amount_in_with_fee
@@ -269,12 +272,11 @@ class DexClient:
         try:
             metadata = await contract.call("get_metadata")
         except Exception as exc:
-            # Without a precision the quote stays unrounded, which can only make
-            # the minimum output stricter than the router's floored output.
+            # A token without get_metadata has no precision to apply.
             logger.debug("no precision metadata for %s: %s", token, exc)
             return None
         precision = metadata.get("precision") if isinstance(metadata, dict) else None
-        if isinstance(precision, int) and precision >= 0:
+        if type(precision) is int and precision >= 0:
             return min(precision, 30)
         return None
 

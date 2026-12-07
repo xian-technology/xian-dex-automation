@@ -279,9 +279,9 @@ ID, so duplicate IDs are rejected when loading or publishing a configuration.
   baseline, fires when the pair price moves by the configured basis points
   from that baseline. After a dry-run or executed action, the current
   price becomes the new baseline.
-- **Action** `swap_exact_in` — quotes the configured input amount, applies
-  `max_slippage_bps`, and calls `con_dex.swapExactTokenForToken` when
-  execution is enabled.
+- **Action** `swap_exact_in` — quotes the input using the router's source-token
+  precision, applies `max_slippage_bps`, and calls `con_dex.swapExactTokenForToken`
+  when execution is enabled. Any input that rounds to zero fails the quote.
 
 See [config.example.yaml](config.example.yaml) for the full shape.
 
