@@ -310,7 +310,7 @@ async def prepare_probe(config, *, revert):
     return snapshot, prepared
 
 
-async def reverted_then_followup(config, store):
+async def reverted_then_followup(settings, config, store):
     await arm_rule(config, store)
     state = store.get_rule_state(config.rules[0].id)
     before = await balance_and_nonce(config)
@@ -327,9 +327,15 @@ async def reverted_then_followup(config, store):
         store.mark_broadcast_attempted(pending.run_id)
         async with SwapTransport(rejected) as transport:
             require(await transport.broadcast() is None, "slippage probe rejected before execution")
+    # This case reconciles a visible revert. The separate missing-receipt
+    # cases exercise the ambiguity between nonce commitment and receipt lookup.
+    await verify_nodes(settings, [(rejected.transaction.tx_hash, False)])
     worker = AutomationWorker(config, store)
     run = await settle(worker)
-    require(run["status"] == "failed", "reverted swap recorded as successful")
+    require(
+        run["status"] == "failed",
+        f"reverted swap should be failed, got {run['status']}: {run['reason']}",
+    )
     require(store.get_rule_state(config.rules[0].id) == state, "reverted swap advanced rule state")
     after = await balance_and_nonce(config)
     require(after[0] == before[0], "reverted swap spent input tokens")
@@ -450,7 +456,7 @@ async def run(settings, settings_path):
         settings, config, store, settings_path
     )
     crash_nodes = await verify_nodes(settings, [(crash_hash, True)])
-    reverted_hash, followup_hash = await reverted_then_followup(config, store)
+    reverted_hash, followup_hash = await reverted_then_followup(settings, config, store)
     followup_nodes = await verify_nodes(settings, [(reverted_hash, False), (followup_hash, True)])
     missing_receipts = []
     for success in (True, False):
