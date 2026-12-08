@@ -168,8 +168,8 @@ def test_worker_records_submission_failures(tmp_path) -> None:
 @pytest.mark.parametrize(
     "outcome, error",
     [
-        ({"accepted": False, "message": "CheckTx failed"}, "CheckTx failed"),
-        ({"accepted": False}, "transaction rejected"),
+        ({"admission": "rejected", "message": "CheckTx failed"}, "CheckTx failed"),
+        ({"admission": "rejected"}, "transaction rejected"),
         ({"receipt": {"success": False, "message": "slippage exceeded"}}, "slippage exceeded"),
         ({"receipt": {"success": False}}, "swap execution failed"),
     ],
@@ -178,7 +178,7 @@ def test_worker_does_not_record_rejected_or_reverted_swaps_as_actions(
     tmp_path, outcome, error, network
 ) -> None:
     worker, store, rule = make_worker(tmp_path, execute=True)
-    if outcome.get("accepted") is False:
+    if outcome.get("admission") == "rejected":
         network.rejection = outcome.get("message") or "transaction rejected"
         network.on_broadcast = None
     else:
