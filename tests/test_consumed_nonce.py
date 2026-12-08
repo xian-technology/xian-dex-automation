@@ -75,6 +75,35 @@ def test_consumed_nonce_releases_queue_without_rebroadcast_or_claiming_success(
     assert network.broadcasts == []
 
 
+@pytest.mark.parametrize("success", [True, False])
+def test_receipt_committed_during_nonce_check_completes_the_original_run(
+    tmp_path, monkeypatch, success
+):
+    store = AutomationStore(tmp_path / "state.sqlite3")
+    pending = begin(store)
+    store.mark_broadcast_attempted(pending.run_id)
+
+    class CommittingNetwork(Network):
+        def transport(self, prepared):
+            connection = super().transport(prepared)
+
+            async def nonce_consumed():
+                self.receipt = receipt(prepared, success)
+                return True
+
+            connection.nonce_consumed = nonce_consumed
+            return connection
+
+    network = CommittingNetwork()
+    result = recover(store, monkeypatch, network)
+    assert result["status"] == ("submitted" if success else "failed")
+    assert result["tx_hash"] == pending.prepared.transaction.tx_hash
+    assert store.pending_execution() is None
+    assert store.uncertain_execution("r1") is None
+    assert len(store.list_runs()) == 1
+    assert network.broadcasts == []
+
+
 def test_failed_unknown_commit_preserves_pending_journal(tmp_path, monkeypatch):
     store = AutomationStore(tmp_path / "state.sqlite3")
     pending = begin(store)

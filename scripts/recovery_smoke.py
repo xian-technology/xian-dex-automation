@@ -310,7 +310,7 @@ async def prepare_probe(config, *, revert):
     return snapshot, prepared
 
 
-async def reverted_then_followup(settings, config, store):
+async def reverted_then_followup(config, store):
     await arm_rule(config, store)
     state = store.get_rule_state(config.rules[0].id)
     before = await balance_and_nonce(config)
@@ -329,7 +329,12 @@ async def reverted_then_followup(settings, config, store):
             require(await transport.broadcast() is None, "slippage probe rejected before execution")
     # This case reconciles a visible revert. The separate missing-receipt
     # cases exercise the ambiguity between nonce commitment and receipt lookup.
-    await verify_nodes(settings, [(rejected.transaction.tx_hash, False)])
+    async with XianAsync(rejected.rpc_url, chain_id=rejected.chain_id) as client:
+        tx_hash = rejected.transaction.tx_hash
+        receipt = await client.wait_for_tx(tx_hash, timeout_seconds=30)
+        require(
+            receipt.tx_hash == tx_hash and receipt.success is False, "expected a committed revert"
+        )
     worker = AutomationWorker(config, store)
     run = await settle(worker)
     require(
@@ -456,7 +461,7 @@ async def run(settings, settings_path):
         settings, config, store, settings_path
     )
     crash_nodes = await verify_nodes(settings, [(crash_hash, True)])
-    reverted_hash, followup_hash = await reverted_then_followup(settings, config, store)
+    reverted_hash, followup_hash = await reverted_then_followup(config, store)
     followup_nodes = await verify_nodes(settings, [(reverted_hash, False), (followup_hash, True)])
     missing_receipts = []
     for success in (True, False):
