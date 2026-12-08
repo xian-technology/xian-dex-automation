@@ -139,9 +139,9 @@ local keeper keys on a public network.
 The helper verifies the exact deployed source before reusing a contract name
 and does not unpause an existing paused vault unless the owner explicitly adds
 `--unpause-existing` after reviewing `get_strategy()`.
-It reports a submitted swap only after the transaction is accepted, finalized,
-and has a successful receipt; a returned transaction hash alone is not treated
-as execution success.
+The helper reports execution success only after a finalized receipt confirms
+the swap. The result includes the observed admission status. If the swap is
+unresolved, look up its hash before retrying.
 
 ## Deliberate First-Version Limits
 

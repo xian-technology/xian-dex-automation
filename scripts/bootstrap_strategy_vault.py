@@ -13,6 +13,7 @@ from typing import Any
 
 from contracting.compilation.artifacts import compile_contract_source
 from xian_py import Wallet, Xian, chi_to_supply
+from xian_py.models import TransactionSubmission
 from xian_py.signers import load_signing_wallet
 
 from xian_dex_automation.config import (
@@ -130,29 +131,31 @@ def _keeper_wallet(path: Path, *, execute: bool) -> tuple[Wallet, bool]:
     return wallet, True
 
 
-def _require_success(label: str, submission: Any) -> dict[str, Any]:
-    receipt = getattr(submission, "receipt", None)
-    if not getattr(submission, "submitted", False):
-        raise BootstrapError(f"{label} was not submitted")
-    if getattr(submission, "accepted", None) is False:
-        raise BootstrapError(f"{label} was rejected: {submission.message}")
-    if not getattr(submission, "finalized", False):
-        raise BootstrapError(f"{label} was not finalized: {submission.message}")
+def _require_success(label: str, submission: TransactionSubmission) -> dict[str, Any]:
+    if not submission.finalized:
+        if submission.admission == "rejected":
+            raise BootstrapError(f"{label} was rejected at CheckTx: {submission.message}")
+        if not submission.submitted:
+            raise BootstrapError(f"{label} was not submitted: {submission.message}")
+        raise BootstrapError(
+            f"{label} ({submission.tx_hash}) may still execute. Check its receipt before retrying."
+        )
+    receipt = submission.receipt
     if receipt is None:
         raise BootstrapError(f"{label} finalized without a receipt")
     if not receipt.success:
         raise BootstrapError(f"{label} failed: {receipt.message}")
     return {
-        "tx_hash": getattr(submission, "tx_hash", None),
-        "submitted": bool(getattr(submission, "submitted", False)),
-        "accepted": getattr(submission, "accepted", None),
-        "finalized": bool(getattr(submission, "finalized", False)),
-        "chi_supplied": getattr(submission, "chi_supplied", None),
-        "chi_estimated": getattr(submission, "chi_estimated", None),
+        "tx_hash": submission.tx_hash,
+        "submitted": submission.submitted,
+        "admission": submission.admission,
+        "finalized": submission.finalized,
+        "chi_supplied": submission.chi_supplied,
+        "chi_estimated": submission.chi_estimated,
         "receipt": {
             "success": receipt.success,
-            "tx_hash": getattr(receipt, "tx_hash", None),
-            "chi_used": getattr(receipt, "chi_used", None),
+            "tx_hash": receipt.tx_hash,
+            "chi_used": receipt.chi_used,
             "message": receipt.message,
         },
     }

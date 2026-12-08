@@ -213,7 +213,7 @@ def test_keeper_exercise_plans_the_simulated_chi_plus_the_margin(monkeypatch, tm
 def test_rejected_keeper_submission_is_never_reported_as_success() -> None:
     rejected = SimpleNamespace(
         submitted=True,
-        accepted=False,
+        admission="rejected",
         finalized=False,
         tx_hash="REJECTED_HASH",
         message="Transaction sender has too few chi",
@@ -224,7 +224,7 @@ def test_rejected_keeper_submission_is_never_reported_as_success() -> None:
         bootstrap._require_success("keeper vault swap", rejected)
 
 
-def test_success_payload_includes_acceptance_finality_and_receipt() -> None:
+def test_success_payload_includes_observed_admission_and_receipt() -> None:
     receipt = SimpleNamespace(
         success=True,
         tx_hash="TX123",
@@ -233,7 +233,7 @@ def test_success_payload_includes_acceptance_finality_and_receipt() -> None:
     )
     submission = SimpleNamespace(
         submitted=True,
-        accepted=True,
+        admission="unknown",
         finalized=True,
         tx_hash="TX123",
         chi_supplied=80,
@@ -244,7 +244,7 @@ def test_success_payload_includes_acceptance_finality_and_receipt() -> None:
 
     payload = bootstrap._require_success("keeper vault swap", submission)
 
-    assert payload["accepted"] is True
+    assert payload["admission"] == "unknown"
     assert payload["finalized"] is True
     assert payload["receipt"] == {
         "success": True,
@@ -252,6 +252,14 @@ def test_success_payload_includes_acceptance_finality_and_receipt() -> None:
         "chi_used": 76,
         "message": "ok",
     }
+
+
+def test_pending_keeper_submission_reports_the_hash_for_reconciliation() -> None:
+    pending = SimpleNamespace(
+        submitted=True, admission="unknown", finalized=False, tx_hash="PENDING", message=None
+    )
+    with pytest.raises(bootstrap.BootstrapError, match="PENDING.*may still execute"):
+        bootstrap._require_success("keeper vault swap", pending)
 
 
 def test_reuse_guard_accepts_formatting_only_source_differences() -> None:
