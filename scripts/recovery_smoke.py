@@ -13,7 +13,6 @@ import json
 import os
 import re
 import sys
-from dataclasses import replace
 from decimal import Decimal
 from pathlib import Path
 from unittest.mock import patch
@@ -298,15 +297,10 @@ async def prepare_probe(config, *, revert):
     async with DexClient(config) as dex:
         snapshot = await dex.get_pair_snapshot(config.rules[0].trigger.pair_id)
         prepared = await dex.prepare_swap(
-            snapshot, config.rules[0].action, amount_out_min=Decimal("0")
+            snapshot,
+            config.rules[0].action,
+            amount_out_min=Decimal("1000000000000") if revert else Decimal("0"),
         )
-        if revert:
-            payload = json.loads(prepared.transaction.json_bytes)["payload"]
-            payload["kwargs"]["amountOutMin"] = {"__fixed__": "1000000000000"}
-            prepared = replace(
-                prepared,
-                transaction=tr.prepare_transaction(tr.create_tx(payload, dex.client.wallet)),
-            )
     return snapshot, prepared
 
 
@@ -327,9 +321,15 @@ async def reverted_then_followup(config, store):
         store.mark_broadcast_attempted(pending.run_id)
         async with SwapTransport(rejected) as transport:
             require(await transport.broadcast() is None, "slippage probe rejected before execution")
+            # Committed nonces can become visible before the receipt index on a busy runner.
+            receipt = await transport.client.wait_for_tx(
+                rejected.transaction.tx_hash, timeout_seconds=30
+            )
+            require(not receipt.success, "slippage probe unexpectedly executed successfully")
     worker = AutomationWorker(config, store)
     run = await settle(worker)
-    require(run["status"] == "failed", "reverted swap recorded as successful")
+    require(run["tx_hash"] == rejected.transaction.tx_hash, "recovery replaced the slippage probe")
+    require(run["status"] == "failed", f"reverted swap recorded with status {run['status']}")
     require(store.get_rule_state(config.rules[0].id) == state, "reverted swap advanced rule state")
     after = await balance_and_nonce(config)
     require(after[0] == before[0], "reverted swap spent input tokens")
