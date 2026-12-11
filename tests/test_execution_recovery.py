@@ -1,4 +1,6 @@
 import asyncio
+from dataclasses import replace
+from decimal import Decimal
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
@@ -184,6 +186,24 @@ def test_multiple_rules_continue_only_after_confirmed_completion(tmp_path, netwo
     assert len(results) == (2 if confirmed else 1)
     assert len(dex.swap_calls) == len(results)
     assert all(result["status"] == ("submitted" if confirmed else "pending") for result in results)
+
+
+def test_later_rule_uses_reserves_after_a_confirmed_swap(tmp_path, network, monkeypatch):
+    worker, store, rule = make_worker(tmp_path, execute=True)
+    down_trigger = rule.trigger.model_copy(update={"direction": "down"})
+    worker.config.rules.append(rule.model_copy(update={"id": "r2", "trigger": down_trigger}))
+    store.save_rule_state("r2", store.get_rule_state(rule.id))
+    dex = FakeDex()
+    before = replace(make_snapshot(), reserve1=Decimal("98"))
+    after = replace(before, reserve0=Decimal("95.16"), reserve1=Decimal("103"))
+    monkeypatch.setattr(dex, "get_pair_snapshot", AsyncMock(side_effect=[before, after]))
+
+    first, second = asyncio.run(worker.evaluate_pair(dex, 1))
+
+    assert first["status"] == "submitted"
+    assert second["status"] == "skipped"
+    assert second["reason"] == "threshold_not_reached"
+    assert len(dex.swap_calls) == len(network.broadcasts) == 1
 
 
 def test_journal_is_committed_before_any_network_submission(tmp_path, network):

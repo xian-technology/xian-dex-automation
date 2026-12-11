@@ -107,7 +107,8 @@ API evaluations and event workers using the same database on one host share an
 execution lock. Only one potentially executable swap may be pending at a time,
 across all rules.
 Concurrent manual evaluations return `execution_busy`; event processing waits
-before advancing its cursor.
+before advancing its cursor. After a confirmed swap, the worker refreshes the
+pair's reserves before evaluating another rule for that pair.
 
 On startup and at each polling interval, recovery checks the saved transaction
 hash on its original RPC and chain. When execution is enabled, it may rebroadcast

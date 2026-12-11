@@ -175,13 +175,18 @@ class AutomationWorker:
         )
         if recovered is not None and recovered["status"] == "pending":
             return [{**recovered, "reason": "recovery_pending"}]
-        snapshot = await dex.get_pair_snapshot(pair_id)
+        snapshot: PairSnapshot | None = await dex.get_pair_snapshot(pair_id)
         results: list[dict[str, Any]] = [recovered] if recovered is not None else []
         for rule in self._matching_rules(pair_id):
+            if snapshot is None:
+                snapshot = await dex.get_pair_snapshot(pair_id)
             result = await self._evaluate_rule(dex, rule, snapshot)
             results.append(result)
             if result["status"] == "pending":
                 break
+            if result["status"] == "submitted":
+                # The receipt confirms a swap that changed this pair's reserves.
+                snapshot = None
         return results
 
     async def _evaluate_rule(
