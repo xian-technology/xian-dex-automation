@@ -212,6 +212,8 @@ python3 ./scripts/backend.py endpoints --bds-enabled --dex-automation
 
 The event worker requires BDS-backed `con_pairs.Sync` history for its saved
 cursor. Manual evaluation and pending-transaction recovery use direct RPC reads.
+The worker reads both reserves through the DEX's read-only `getReserves` call,
+so each price calculation uses one committed reserve snapshot.
 
 Default URL: `http://127.0.0.1:38280`. The stack-managed path creates a
 dedicated local key file at

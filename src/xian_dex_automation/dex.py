@@ -227,10 +227,9 @@ class DexClient:
         pairs = self.config.dex.pairs_contract
         token0 = await self.client.get_state(pairs, "pairs", pair_id, "token0")
         token1 = await self.client.get_state(pairs, "pairs", pair_id, "token1")
-        reserve0 = await self.client.get_state(pairs, "pairs", pair_id, "reserve0")
-        reserve1 = await self.client.get_state(pairs, "pairs", pair_id, "reserve1")
         if not token0 or not token1:
             raise DexAutomationError(f"pair {pair_id} does not exist")
+        reserve0, reserve1, _ = await self.client.contract(pairs).call("getReserves", pair=pair_id)
         return PairSnapshot(
             pair_id=pair_id,
             token0=str(token0),

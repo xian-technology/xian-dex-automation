@@ -52,6 +52,25 @@ class FakeClient:
         return SimpleNamespace(latest_block_time_iso="2026-07-12T12:00:00Z")
 
 
+def test_pair_snapshot_uses_both_reserves_from_one_committed_state():
+    dex = DexClient(AutomationConfig())
+    # Separate reserve reads straddle a swap: reserve0 comes from the earlier pool state.
+    state_reads = {"token0": "con_token", "token1": "currency", "reserve0": 100, "reserve1": 125}
+
+    async def get_state(contract, variable, pair, field):
+        return state_reads[field]
+
+    get_reserves = AsyncMock(return_value=[80, 125, None])
+    dex._client = SimpleNamespace(
+        get_state=get_state, contract=lambda name: SimpleNamespace(call=get_reserves)
+    )
+
+    snapshot = asyncio.run(dex.get_pair_snapshot(1))
+
+    assert snapshot == PairSnapshot(1, "con_token", "currency", Decimal(80), Decimal(125))
+    get_reserves.assert_awaited_once_with("getReserves", pair=1)
+
+
 def test_quote_and_slippage_use_the_contracts_scale() -> None:
     dex = DexClient(AutomationConfig())
     dex._client = MetadataClient({})
