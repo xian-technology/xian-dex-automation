@@ -57,6 +57,7 @@ def test_changed_chain_cannot_receive_a_recovered_broadcast(monkeypatch):
         {},
         {"result": {"code": 0, "hash": "different"}},
         {"result": {"code": 1, "log": "tx already exists in cache"}},
+        {"result": {"code": 1, "codespace": "mempool", "log": "transaction pool is full"}},
     ],
 )
 def test_ambiguous_broadcast_responses_are_not_definitive_rejections(monkeypatch, response):
@@ -107,10 +108,23 @@ def test_lookup_can_observe_a_receipt_arriving_on_the_next_poll(monkeypatch):
     t = SwapTransport(prepared)
     t.client.config = XianClientConfig(retry=RetryPolicy(max_attempts=1))
     monkeypatch.setattr(t.client, "get_chain_id", AsyncMock(return_value=prepared.chain_id))
-    monkeypatch.setattr("xian_py.transaction.get_tx_async", AsyncMock(side_effect=[
-        TransportError("index temporarily unavailable"),
-        {"result": {"hash": prepared.transaction.tx_hash, "tx_result": {"code": 0}}},
-    ]))
+    result = {"hash": prepared.transaction.tx_hash, "tx_result": {"code": 0}}
+    read_receipt = AsyncMock(
+        side_effect=[
+            TransportError("index temporarily unavailable"),
+            {"result": result},
+            {"result": {**result, "height": "1"}},
+        ]
+    )
+
+    async def request_json(method, url, **kwargs):
+        if url.endswith("/status"):
+            raise TransportError("block status temporarily unavailable")
+        assert method == "GET"
+        assert url.endswith(f"/tx?hash=0x{prepared.transaction.tx_hash}")
+        return await read_receipt()
+
+    monkeypatch.setattr("xian_py.transaction.request_json_async", request_json)
 
     async def scenario():
         async with t:
@@ -118,5 +132,7 @@ def test_lookup_can_observe_a_receipt_arriving_on_the_next_poll(monkeypatch):
             assert result is not None
             assert result.success
             assert result.tx_hash == prepared.transaction.tx_hash
+            assert result.raw["result"]["height"] == "1"
 
     asyncio.run(scenario())
+    assert read_receipt.await_count == 3

@@ -119,6 +119,8 @@ the same signed bytes, nonce, and deadline. It never signs a replacement for an
 unresolved transaction. Recovery works even if the rule was removed or the
 signing key is unavailable. With `wallet.execute: false`, recovery only reads
 receipts and committed nonce state and does not broadcast.
+A full node transaction pool keeps the swap pending so recovery can retry the
+same signed bytes when the node has capacity.
 
 `GET /runs` exposes the existing run as `pending`, including its hash and any
 `details.recovery_error`. Confirmed success atomically records the run, updates
