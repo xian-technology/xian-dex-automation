@@ -41,6 +41,9 @@ cp config.example.yaml config.yaml
 export XIAN_DEX_AUTOMATION_ADMIN_TOKEN="$(python3 -c 'import secrets; print(secrets.token_urlsafe(32))')"
 ```
 
+Set `network.rpc_url` to the Malachite RPC URL reported by the selected Xian
+profile. The worker uses Xian's Comet-shaped RPC on either supported engine.
+
 Validate the config:
 
 ```bash
@@ -123,7 +126,9 @@ the baseline, and starts cooldown at reconciliation time. Confirmed failure or a
 definitive rejection of the first broadcast records failure without advancing
 rule state. When an attempted transaction has no readable receipt, recovery reads
 its signer's committed nonce on the original chain. The mempool's next nonce is
-not evidence of commitment. If the saved nonce is consumed, the run becomes
+not evidence of commitment. If the saved nonce is consumed, recovery reads the
+receipt once more to account for a commit between the first lookup and the
+nonce read. If the receipt is still missing, the run becomes
 `outcome_unknown` (`nonce_consumed_receipt_missing`), its signed transaction is
 retained, and the shared execution queue is released without rebroadcasting it.
 Only that rule is held (`rule_outcome_unknown`); independent rules can trade from

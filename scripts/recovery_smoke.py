@@ -309,6 +309,7 @@ async def reverted_then_followup(config, store):
     state = store.get_rule_state(config.rules[0].id)
     before = await balance_and_nonce(config)
     snapshot, rejected = await prepare_probe(config, revert=True)
+    tx_hash = rejected.transaction.tx_hash
     with store.execution_lock() as claimed:
         require(claimed, "test execution is busy")
         pending = store.begin_execution(
@@ -321,15 +322,19 @@ async def reverted_then_followup(config, store):
         store.mark_broadcast_attempted(pending.run_id)
         async with SwapTransport(rejected) as transport:
             require(await transport.broadcast() is None, "slippage probe rejected before execution")
-            # Committed nonces can become visible before the receipt index on a busy runner.
-            receipt = await transport.client.wait_for_tx(
-                rejected.transaction.tx_hash, timeout_seconds=30
+            # The missing-receipt scenarios exercise delayed indexing separately.
+            receipt = await transport.client.wait_for_tx(tx_hash, timeout_seconds=30)
+            require(
+                receipt.tx_hash == tx_hash and receipt.success is False,
+                "expected a committed revert",
             )
-            require(not receipt.success, "slippage probe unexpectedly executed successfully")
     worker = AutomationWorker(config, store)
     run = await settle(worker)
-    require(run["tx_hash"] == rejected.transaction.tx_hash, "recovery replaced the slippage probe")
-    require(run["status"] == "failed", f"reverted swap recorded with status {run['status']}")
+    require(run["tx_hash"] == tx_hash, "recovery replaced the slippage probe")
+    require(
+        run["status"] == "failed",
+        f"reverted swap should be failed, got {run['status']}: {run['reason']}",
+    )
     require(store.get_rule_state(config.rules[0].id) == state, "reverted swap advanced rule state")
     after = await balance_and_nonce(config)
     require(after[0] == before[0], "reverted swap spent input tokens")

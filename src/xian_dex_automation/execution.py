@@ -37,6 +37,10 @@ async def _reconcile(store, pending, transport, allow_broadcast):
         if receipt is not None:
             return _finish_receipt(store, pending, receipt)
         if await transport.nonce_consumed():
+            # The block can commit between the first receipt read and the nonce read.
+            receipt = await _lookup_receipt(transport)
+            if receipt is not None:
+                return _finish_receipt(store, pending, receipt)
             return store.release_consumed_execution(pending.run_id)
     if not allow_broadcast:
         return pending.result()
