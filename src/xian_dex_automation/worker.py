@@ -175,7 +175,7 @@ class AutomationWorker:
         )
         if recovered is not None and recovered["status"] == "pending":
             return [{**recovered, "reason": "recovery_pending"}]
-        snapshot: PairSnapshot | None = await dex.get_pair_snapshot(pair_id)
+        snapshot: PairSnapshot | None = None
         results: list[dict[str, Any]] = [recovered] if recovered is not None else []
         for rule in self._matching_rules(pair_id):
             if snapshot is None:
@@ -346,8 +346,7 @@ class AutomationWorker:
         if pair_id is not None:
             return [pair_id]
 
-        # Current con_pairs Sync events contain only reserve values. Evaluate
-        # each configured pair so those events still drive deterministic rules.
+        # Older Sync events without a pair ID still need to drive configured rules.
         return sorted({rule.trigger.pair_id for rule in self.config.rules if rule.enabled})
 
 

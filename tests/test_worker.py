@@ -4,6 +4,7 @@ import asyncio
 from dataclasses import replace
 from decimal import Decimal
 from types import SimpleNamespace
+from unittest.mock import AsyncMock
 
 import pytest
 from test_execution_journal import prepared_swap
@@ -242,6 +243,17 @@ def test_worker_uses_pair_id_from_sync_event(tmp_path) -> None:
     pair_ids = worker._pair_ids_from_event(SimpleNamespace(data={"pair": 7}))
 
     assert pair_ids == [7]
+
+
+def test_unrelated_pair_event_needs_no_market_reads(tmp_path) -> None:
+    worker, store, _ = make_worker(tmp_path, execute=False)
+    dex = FakeDex()
+    dex.get_pair_snapshot = AsyncMock()
+
+    assert asyncio.run(worker.evaluate_pair(dex, 7)) == []
+
+    dex.get_pair_snapshot.assert_not_awaited()
+    assert store.list_runs() == []
 
 
 def test_worker_falls_back_to_configured_pairs_when_sync_event_omits_pair(
