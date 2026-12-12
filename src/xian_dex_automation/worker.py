@@ -8,7 +8,7 @@ from decimal import Decimal
 from typing import Any
 
 from .config import AutomationConfig, RuleConfig
-from .dex import DexClient, PairSnapshot, with_basis_points
+from .dex import DexClient, PairSnapshot, minimum_output
 from .execution import reconcile_execution, reconcile_uncertain_rule
 from .logging_setup import RetryReporter
 from .rules import RuleRuntimeState, evaluate_price_move
@@ -245,6 +245,7 @@ class AutomationWorker:
                 src=rule.action.src,
                 amount_in=rule.action.amount_in,
             )
+            amount_out_min = minimum_output(quote, rule.action.max_slippage_bps)
         except Exception as exc:
             details["error"] = str(exc)
             self.store.append_run(
@@ -261,7 +262,6 @@ class AutomationWorker:
                 "details": details,
             }
 
-        amount_out_min = with_basis_points(quote, 10_000 - rule.action.max_slippage_bps)
         details.update(
             {
                 "amount_in": str(rule.action.amount_in),

@@ -136,6 +136,37 @@ def test_worker_submits_swap_when_execution_is_enabled(tmp_path, network) -> Non
     assert runs[0]["tx_hash"] == prepared_swap().transaction.tx_hash
 
 
+@pytest.mark.parametrize("execute", [False, True])
+def test_zero_output_cannot_advance_a_rule_or_prepare_a_swap(tmp_path, network, execute):
+    worker, store, rule = make_worker(tmp_path, execute=execute)
+    dex = FakeDex(quote=Decimal(0))
+    before = store.get_rule_state(rule.id)
+
+    result = asyncio.run(worker.evaluate_pair(dex, 1))[0]
+
+    assert result["reason"] == "quote_failed"
+    assert store.list_runs()[0]["status"] == "failed"
+    assert store.get_rule_state(rule.id) == before
+    assert dex.swap_calls == []
+    assert network.broadcasts == []
+
+
+@pytest.mark.parametrize(
+    ("quote", "minimum"),
+    [("1e-30", "1e-30"), ("101e-30", "100e-30"), ("100e-30", "99e-30")],
+)
+def test_worker_limits_slippage_to_one_percent_at_contract_precision(
+    tmp_path, network, quote, minimum
+):
+    worker, _, _ = make_worker(tmp_path, execute=True)
+    dex = FakeDex(quote=Decimal(quote))
+
+    result = asyncio.run(worker.evaluate_pair(dex, 1))[0]
+
+    assert dex.swap_calls[0]["amount_out_min"] == Decimal(minimum)
+    assert Decimal(result["details"]["amount_out_min"]) == Decimal(minimum)
+
+
 def test_worker_records_quote_failures(tmp_path) -> None:
     worker, store, rule = make_worker(tmp_path, execute=True)
     dex = FakeDex(quote_error=RuntimeError("quote failed"))

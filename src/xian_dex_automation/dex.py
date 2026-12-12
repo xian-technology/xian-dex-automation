@@ -121,6 +121,14 @@ def with_basis_points(amount: Decimal, bps: int) -> Decimal:
     return Decimal(canonical_fixed(ContractingDecimal(canonical_fixed(amount)) * ratio))
 
 
+def minimum_output(quote: Decimal, max_slippage_bps: int) -> Decimal:
+    if quote <= 0:
+        raise DexAutomationError("quoted output must be positive")
+    # Truncate the permitted loss so the minimum rounds up on the VM's decimal grid.
+    loss = with_basis_points(quote, max_slippage_bps)
+    return CONTRACTING_CONTEXT.subtract(quote, loss)
+
+
 def _parse_node_time(value: str | None) -> datetime | None:
     if not value:
         return None

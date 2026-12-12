@@ -27,7 +27,7 @@ from xian_dex_automation.config import (
     WalletConfig,
     save_config,
 )
-from xian_dex_automation.dex import ContractCallPlan, DexClient, with_basis_points
+from xian_dex_automation.dex import ContractCallPlan, DexClient, minimum_output
 
 ROOT = Path(__file__).resolve().parents[1]
 WORKSPACE_ROOT = ROOT.parent
@@ -316,7 +316,7 @@ async def _prepare_exercise(
             src=action.src,
             amount_in=action.amount_in,
         )
-        amount_out_min = with_basis_points(quote, 10_000 - action.max_slippage_bps)
+        amount_out_min = minimum_output(quote, action.max_slippage_bps)
         call = await dex.build_swap_exact_in_call(
             snapshot,
             action,

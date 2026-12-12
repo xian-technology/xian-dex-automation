@@ -291,7 +291,9 @@ ID, so duplicate IDs are rejected when loading or publishing a configuration.
   price becomes the new baseline.
 - **Action** `swap_exact_in` — quotes the input using the router's source-token
   precision, applies `max_slippage_bps`, and calls `con_dex.swapExactTokenForToken`
-  when execution is enabled. Any input that rounds to zero fails the quote.
+  when execution is enabled. If the input or quoted output rounds to zero, the
+  run fails without changing the baseline or starting cooldown. The minimum
+  output rounds up at 30 decimal places to respect the slippage limit.
 
 See [config.example.yaml](config.example.yaml) for the full shape.
 
