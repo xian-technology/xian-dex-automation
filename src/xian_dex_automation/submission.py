@@ -81,16 +81,16 @@ class SwapTransport:
             self.prepared.transaction,
             session=self.client.session,
         )
+        return self._check_admission(data)
+
+    def _check_admission(self, data: dict) -> str | None:
         if "error" in data:
             raise ValueError("RPC did not return a definitive CheckTx result")
         result = data.get("result", {})
-        code = result.get("code")
-        if type(code) is not int:
-            raise ValueError("CheckTx result is missing a valid status code")
         returned_hash = result.get("hash")
         if returned_hash is not None and returned_hash.upper() != self.prepared.transaction.tx_hash:
             raise ValueError("RPC transaction hash mismatch")
-        if code == 0:
+        if _admission_code(result) == 0:
             return None
         message = str(result.get("log") or "transaction rejected")
         if "tx already exists" in message.lower():
@@ -112,3 +112,10 @@ class SwapTransport:
         if receipt.tx_hash != self.prepared.transaction.tx_hash:
             raise ValueError("receipt transaction hash mismatch")
         return receipt
+
+
+def _admission_code(result: dict) -> int:
+    code = result.get("code")
+    if type(code) is not int or not 0 <= code < 2**32:
+        raise ValueError("CheckTx result is missing a valid status code")
+    return code
