@@ -174,6 +174,15 @@ class TestStrategyVaultContract(unittest.TestCase):
             999025,
         )
 
+    def test_slippage_cannot_round_a_two_unit_quote_down_to_one(self) -> None:
+        # A one-unit loss on two output units is 50%, beyond the vault's 1% cap.
+        unit = Decimal("1e-30")
+        quote = Decimal("2e-30")
+        with self.assertRaisesRegex(AssertionError, "SLIPPAGE_EXCEEDED"):
+            self.execute(amount_in=unit, amount_out_min=unit)
+        self.assertEqual(self.vault.get_strategy()["spent_total"], 0)
+        self.assertEqual(self.execute(amount_in=unit, amount_out_min=quote), quote)
+
     def test_slippage_trade_deadline_cooldown_and_total_caps_are_enforced(self) -> None:
         with self.assertRaises(AssertionError):
             self.execute(amount_out_min=197)

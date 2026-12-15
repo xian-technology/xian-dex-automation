@@ -221,7 +221,9 @@ def execute_swap(amount_in: decimal, amount_out_min: decimal, deadline: datetime
         path=[settings["pair"]],
     )
     assert isinstance(quote, list) and len(quote) == 2, "VAULT: INVALID_QUOTE"
-    minimum_allowed = quote[1] * ((BPS - settings["max_slippage_bps"]) / BPS)
+    # Truncate the permitted loss so the minimum rounds up, as in the keeper.
+    maximum_loss = quote[1] * (settings["max_slippage_bps"] / BPS)
+    minimum_allowed = quote[1] - maximum_loss
     assert amount_out_min >= minimum_allowed, "VAULT: SLIPPAGE_EXCEEDED"
 
     source_token = require_token(settings["src"])
