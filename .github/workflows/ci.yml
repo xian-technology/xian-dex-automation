@@ -29,13 +29,13 @@ jobs:
       - uses: actions/checkout@v7
         with:
           repository: ${{ github.repository_owner }}/xian-contracting
-          ref: 242beecc74e63bf9bff50e74d0636d29f1cefcb6
+          ref: 2de5ad8e76eeba06526b7cdc9c60eb30d76ac3ad
           path: xian-contracting
 
       - uses: actions/checkout@v7
         with:
           repository: ${{ github.repository_owner }}/xian-py
-          ref: 2490ec10f7f060f507ad1ea2966395884fb61267
+          ref: a3cd75ae277d3e058b7621638f874da5d0b58210
           path: xian-py
 
       - name: Install uv
