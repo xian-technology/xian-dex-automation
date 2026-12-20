@@ -21,11 +21,6 @@ safe than a local service wallet and harder to operate reliably.
 
 The user's normal wallet never leaves the wallet extension or mobile wallet.
 
-When `xian-stack` starts the service with `--dex-automation`, it creates a
-dedicated local key file under `.artifacts/dex-automation/wallet.key`. That key
-is a service wallet, not the user's browser wallet. Operators should fund it
-with a bounded amount and keep the generated file private.
-
 The local admin UI can generate, rotate, or import the configured service
 wallet key file after it is unlocked with `XIAN_DEX_AUTOMATION_ADMIN_TOKEN`.
 It never returns the private key after writing it, cannot change the key-file
@@ -93,6 +88,7 @@ Start a localnet and install the demo DEX pool:
 
 ```bash
 cd ../xian-stack
+make localnet-build
 make localnet-init
 make localnet-up
 cd ../xian-dex
@@ -130,8 +126,10 @@ uv run --extra dev python scripts/bootstrap_strategy_vault.py \
   --execute-swap
 ```
 
-The helper reads the disposable founder key and RPC address from
-`../xian-stack/.localnet/network.json`. Override `--network`, `--rpc-url`,
+The helper reads the RPC port from `../xian-stack/.malachite-localnet/network.json`
+or the home selected by `XIAN_MALACHITE_LOCALNET_HOME`. On a standard
+localnet it reads the disposable founder key from the adjacent `founder.key`.
+An explicit RPC endpoint requires an explicit signer. Override `--network`, `--rpc-url`,
 `--owner-private-key`, pair/token names, budgets, or keeper/config paths when
 using a non-default local harness. Never use the localnet founder or generated
 local keeper keys on a public network.

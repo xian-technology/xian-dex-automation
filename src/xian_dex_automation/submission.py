@@ -93,7 +93,7 @@ class SwapTransport:
         if _admission_code(result) == 0:
             return None
         message = str(result.get("log") or "transaction rejected")
-        if "tx already exists" in message.lower():
+        if result.get("codespace") == "mempool" and message == "tx already exists in mempool":
             raise ValueError("transaction may already be pending or committed")
         if result.get("codespace") == "mempool" and message == "transaction pool is full":
             raise ValueError(message)

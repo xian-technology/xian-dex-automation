@@ -59,7 +59,7 @@ def test_changed_chain_cannot_receive_a_recovered_broadcast(monkeypatch):
         {"result": {"code": -1}},
         {"result": {"code": 2**32}},
         {"result": {"code": False}},
-        {"result": {"code": 1, "log": "tx already exists in cache"}},
+        {"result": {"code": 1, "codespace": "mempool", "log": "tx already exists in mempool"}},
         {"result": {"code": 1, "codespace": "mempool", "log": "transaction pool is full"}},
     ],
 )
@@ -73,13 +73,14 @@ def test_ambiguous_broadcast_responses_are_not_definitive_rejections(monkeypatch
         asyncio.run(t.broadcast())
 
 
-def test_checktx_rejection_is_explicit(monkeypatch):
+@pytest.mark.parametrize("reason", ["insufficient funds", "tx already exists in mempool"])
+def test_checktx_rejection_is_explicit(monkeypatch, reason):
     t = transport()
     monkeypatch.setattr(
         "xian_dex_automation.submission.tr.broadcast_tx_wait_async",
-        AsyncMock(return_value={"result": {"code": 1, "log": "insufficient funds"}}),
+        AsyncMock(return_value={"result": {"code": 1, "codespace": "xian", "log": reason}}),
     )
-    assert asyncio.run(t.broadcast()) == "insufficient funds"
+    assert asyncio.run(t.broadcast()) == reason
 
 
 def test_lookup_timeout_and_wrong_hash_cannot_complete_a_trade():

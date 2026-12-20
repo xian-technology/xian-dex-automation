@@ -42,7 +42,7 @@ export XIAN_DEX_AUTOMATION_ADMIN_TOKEN="$(python3 -c 'import secrets; print(secr
 ```
 
 Set `network.rpc_url` to the Malachite RPC URL reported by the selected Xian
-profile. The worker uses Xian's Comet-shaped RPC on either supported engine.
+profile.
 
 Validate the config:
 
@@ -200,34 +200,17 @@ edits require restarting the affected processes; API changes are shared through
 the database. Do not remove either `.execution.lock` or `.configuration.lock`
 while any process is running. Event delivery remains replayable after a crash.
 
-### Stack-Managed Sidecar
-
-When this repo lives next to `xian-stack`, the backend runs it as an
-optional sidecar:
-
-```bash
-cd ../xian-stack
-export XIAN_DEX_AUTOMATION_ADMIN_TOKEN="$(python3 -c 'import secrets; print(secrets.token_urlsafe(32))')"
-python3 ./scripts/backend.py start     --bds-enabled --dex-automation
-python3 ./scripts/backend.py endpoints --bds-enabled --dex-automation
-```
+### Node requirements and credentials
 
 The event worker requires BDS-backed `con_pairs.Sync` history for its saved
 cursor. Manual evaluation and pending-transaction recovery use direct RPC reads.
 The worker reads both reserves through the DEX's read-only `getReserves` call,
 so each price calculation uses one committed reserve snapshot.
 
-Default URL: `http://127.0.0.1:38280`. The stack-managed path creates a
-dedicated local key file at
-`xian-stack/.artifacts/dex-automation/wallet.key` and keeps the service in
-dry-run mode until execution is explicitly enabled. Enter the admin token in
-the UI to manage rules, wallet settings, config, and manual evaluations.
-
-Existing service configurations keep their configured key source unless an
-operator explicitly overrides it. The stack generates a default key only when
-creating a configuration. Strategy-vault bootstrap and stack key creation refuse
-existing empty key files; restore the intended keeper key instead of replacing
-its identity automatically.
+Run the API and worker using the [quick start](#quick-start). Keep the service
+in dry-run mode until you have configured a dedicated signer. Strategy-vault
+bootstrap refuses existing empty key files. Restore the intended keeper key
+before retrying.
 
 Inspect the configured credential source without reading key files or contacting
 a node:

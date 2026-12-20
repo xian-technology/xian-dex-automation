@@ -1,8 +1,9 @@
 # Scripts
 
 `bootstrap_strategy_vault.py` is the localnet setup and end-to-end exercise
-entrypoint for the strategy-vault custody model. It reads the disposable
-founder key and RPC address from `xian-stack/.localnet/network.json`.
+entrypoint for the strategy-vault custody model. It reads the RPC port from
+`xian-stack/.malachite-localnet/network.json` and the disposable founder key
+from the adjacent `founder.key` on standard localnets.
 
 The helper uses 100 currency as a minimum keeper-balance floor, not a guessed
 final budget. After the exact quote and deadline kwargs exist, it estimates that

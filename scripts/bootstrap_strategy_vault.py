@@ -32,7 +32,6 @@ from xian_dex_automation.dex import ContractCallPlan, DexClient, minimum_output
 ROOT = Path(__file__).resolve().parents[1]
 WORKSPACE_ROOT = ROOT.parent
 DEFAULT_STACK_DIR = WORKSPACE_ROOT / "xian-stack"
-DEFAULT_NETWORK_PATH = DEFAULT_STACK_DIR / ".localnet" / "network.json"
 DEFAULT_CONTRACT_PATH = ROOT / "contracts" / "con_dex_strategy_vault.py"
 DEFAULT_KEEPER_KEY_PATH = ROOT / "state" / "strategy-vault-keeper.key"
 DEFAULT_CONFIG_PATH = ROOT / "state" / "strategy-vault.local.yaml"
@@ -75,15 +74,19 @@ def _rpc_url(network: dict[str, Any], explicit: str | None) -> str:
     nodes = network.get("nodes")
     if not isinstance(nodes, list) or not nodes:
         raise BootstrapError("localnet metadata has no nodes")
-    return f"http://127.0.0.1:{nodes[0]['host_rpc_port']}"
+    return f"http://127.0.0.1:{nodes[0]['rpc_port']}"
 
 
-def _owner_key(network: dict[str, Any], explicit: str | None) -> str:
+def _owner_key(founder_path: Path | None, explicit: str | None) -> str:
     value = explicit or os.environ.get("XIAN_DEX_VAULT_OWNER_PRIVATE_KEY")
     if value:
         return value.strip()
-    founder = network.get("founder_key")
-    if not isinstance(founder, str) or not founder:
+    founder = (
+        founder_path.read_text(encoding="utf-8").strip()
+        if founder_path and founder_path.is_file()
+        else ""
+    )
+    if not founder:
         raise BootstrapError(
             "owner key unavailable; pass --owner-private-key or set "
             "XIAN_DEX_VAULT_OWNER_PRIVATE_KEY"
@@ -388,7 +391,10 @@ def _build_parser() -> argparse.ArgumentParser:
             "The default is read-only; pass --execute for chain/file writes."
         )
     )
-    parser.add_argument("--network", type=Path, default=DEFAULT_NETWORK_PATH)
+    home = (
+        os.environ.get("XIAN_MALACHITE_LOCALNET_HOME") or DEFAULT_STACK_DIR / ".malachite-localnet"
+    )
+    parser.add_argument("--network", type=Path, default=Path(home) / "network.json")
     parser.add_argument("--rpc-url")
     parser.add_argument("--owner-private-key")
     parser.add_argument(
@@ -445,14 +451,18 @@ def main(argv: list[str] | None = None) -> int:
     if args.deposit_amount < args.exercise_amount:
         parser.error("--deposit-amount must cover --exercise-amount")
 
-    network = _read_network(args.network.expanduser().resolve())
+    network_path = args.network.expanduser().resolve()
+    network = _read_network(network_path)
     rpc_url = _rpc_url(network, args.rpc_url)
     chain_id = network.get("chain_id")
     owner_backup = os.environ.get("XIAN_ACTIVE_BACKUP_FILE")
+    founder_path = None
+    if not args.rpc_url and network.get("genesis_profile") == "standard":
+        founder_path = network_path.with_name("founder.key")
     owner_wallet = load_signing_wallet(
         private_key=(args.owner_private_key or os.environ.get("XIAN_DEX_VAULT_OWNER_PRIVATE_KEY"))
         if owner_backup
-        else _owner_key(network, args.owner_private_key),
+        else _owner_key(founder_path, args.owner_private_key),
         active_backup_file=owner_backup,
         policy_version=os.environ.get("XIAN_ACCOUNT_POLICY_VERSION") if owner_backup else None,
         backup_password=os.environ.get("XIAN_BACKUP_PASSWORD") if owner_backup else None,

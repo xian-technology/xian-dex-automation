@@ -43,15 +43,19 @@ def test_existing_keeper_key_is_preserved(tmp_path):
     assert path.read_text() == contents
 
 
-def test_default_bootstrap_is_a_read_only_plan(tmp_path, capsys) -> None:
+def test_default_bootstrap_is_a_read_only_plan(tmp_path, capsys, monkeypatch) -> None:
+    monkeypatch.setenv("XIAN_MALACHITE_LOCALNET_HOME", str(tmp_path))
+    monkeypatch.delenv("XIAN_ACTIVE_BACKUP_FILE", raising=False)
+    monkeypatch.delenv("XIAN_DEX_VAULT_OWNER_PRIVATE_KEY", raising=False)
     owner = Wallet()
     network_path = tmp_path / "network.json"
+    (tmp_path / "founder.key").write_text(owner.private_key + "\n")
     network_path.write_text(
         json.dumps(
             {
                 "chain_id": "xian-localnet-1",
-                "founder_key": owner.private_key,
-                "nodes": [{"host_rpc_port": 27657}],
+                "genesis_profile": "standard",
+                "nodes": [{"rpc_port": 37000}],
             }
         ),
         encoding="utf-8",
@@ -62,8 +66,6 @@ def test_default_bootstrap_is_a_read_only_plan(tmp_path, capsys) -> None:
     assert (
         bootstrap.main(
             [
-                "--network",
-                str(network_path),
                 "--keeper-private-key-file",
                 str(keeper_path),
                 "--config-out",
@@ -75,6 +77,8 @@ def test_default_bootstrap_is_a_read_only_plan(tmp_path, capsys) -> None:
 
     payload = json.loads(capsys.readouterr().out)
     assert payload["mode"] == "plan"
+    assert payload["owner"] == owner.public_key
+    assert payload["rpc_url"] == "http://127.0.0.1:37000"
     assert payload["writes"] == []
     assert payload["keeper_key_will_be_generated"] is True
     assert not keeper_path.exists()
@@ -347,3 +351,25 @@ def test_strict_network_requires_registered_keeper_before_funding():
     with pytest.raises(bootstrap.BootstrapError, match="registered hybrid keeper"):
         bootstrap._require_registered_keeper(client, keeper)
     bootstrap._require_registered_keeper(client, keeper)
+
+
+@pytest.mark.parametrize(
+    ("profile", "extra"),
+    [("strict", []), ("standard", ["--rpc-url", "http://127.0.0.1:38000"])],
+)
+def test_bootstrap_limits_founder_key_to_standard_local_rpc(tmp_path, monkeypatch, profile, extra):
+    monkeypatch.delenv("XIAN_ACTIVE_BACKUP_FILE", raising=False)
+    monkeypatch.delenv("XIAN_DEX_VAULT_OWNER_PRIVATE_KEY", raising=False)
+    network = tmp_path / "network.json"
+    network.write_text(
+        json.dumps(
+            {
+                "chain_id": "local",
+                "genesis_profile": profile,
+                "nodes": [{"rpc_port": 37000}],
+            }
+        )
+    )
+    (tmp_path / "founder.key").write_text(Wallet().private_key)
+    with pytest.raises(bootstrap.BootstrapError, match="owner key"):
+        bootstrap.main(["--network", str(network), *extra])
