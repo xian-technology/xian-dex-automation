@@ -1002,7 +1002,7 @@ dev = [
 
 [[package]]
 name = "xian-tech-runtime-types"
-version = "0.1.7"
+version = "0.1.8"
 source = { editable = "../xian-contracting/packages/xian-runtime-types" }
 
 [[package]]
