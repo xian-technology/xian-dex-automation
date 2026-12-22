@@ -4,6 +4,7 @@ import asyncio
 import hmac
 import os
 from contextlib import asynccontextmanager, suppress
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -18,6 +19,7 @@ from .config import (
     parse_config_text,
     render_config,
     save_config,
+    write_private_file,
 )
 from .configuration import ConfigurationBusy, ConfigurationManager
 from .dex import resolve_private_key_source, resolve_wallet
@@ -112,15 +114,17 @@ def _validate_private_key(private_key: str) -> str:
 
 
 def _write_private_key_file(path: Path, private_key: str, *, overwrite: bool) -> None:
-    if path.exists() and path.read_text(encoding="utf-8").strip() and not overwrite:
+    previous = path.read_text(encoding="utf-8").strip() if path.exists() else ""
+    if previous and not overwrite:
         raise HTTPException(
             status_code=409,
             detail="wallet key file already exists",
         )
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(f"{private_key.strip()}\n", encoding="utf-8")
-    with suppress(OSError):
-        path.chmod(0o600)
+    if previous:
+        # The replaced wallet can still own tokens, so its key is never deleted.
+        replaced_at = datetime.now(UTC).strftime("%Y%m%dT%H%M%S.%fZ")
+        write_private_file(path.with_name(f"{path.name}.{replaced_at}"), f"{previous}\n")
+    write_private_file(path, f"{private_key}\n")
 
 
 def _wallet_key_source_changed(
@@ -564,7 +568,7 @@ def _index_html() -> str:
       })
     );
     $("rotateWallet").addEventListener("click", () => runAction(async () => {
-        if (!confirm("Rotate the service wallet key file?")) return;
+        if (!confirm("Rotate the service wallet? Its funds stay on the old address. The old key is kept next to the new key file.")) return;
         await api("/wallet/generate", {
           method: "POST",
           headers: { "content-type": "application/json" },
@@ -577,7 +581,7 @@ def _index_html() -> str:
     $("importWallet").addEventListener("click", () => runAction(async () => {
         const privateKey = $("importPrivateKey").value.trim();
         if (!privateKey) throw new Error("Private key is required");
-        if (!confirm("Import this key into the service wallet key file?")) return;
+        if (!confirm("Import this key? Funds stay on the current address, whose key is kept next to the key file.")) return;
         await api("/wallet/import", {
           method: "POST",
           headers: { "content-type": "application/json" },

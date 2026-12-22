@@ -223,23 +223,27 @@ def render_config(config: AutomationConfig) -> str:
     return yaml.safe_dump(payload, sort_keys=False)
 
 
-def save_config(config: AutomationConfig, path: str | Path) -> None:
-    config_path = Path(path).resolve()
-    config_path.parent.mkdir(parents=True, exist_ok=True)
+def write_private_file(path: Path, text: str) -> None:
+    """Replace a file in one step with owner-only contents that survive a crash."""
+    path.parent.mkdir(parents=True, exist_ok=True)
     temporary = None
     try:
         with tempfile.NamedTemporaryFile(
             mode="w",
             encoding="utf-8",
-            dir=config_path.parent,
-            prefix=f".{config_path.name}.",
+            dir=path.parent,
+            prefix=f".{path.name}.",
             delete=False,
         ) as handle:
             temporary = Path(handle.name)
-            handle.write(render_config(config))
+            handle.write(text)
             handle.flush()
             os.fsync(handle.fileno())
-        os.replace(temporary, config_path)
+        os.replace(temporary, path)
     finally:
         if temporary is not None:
             temporary.unlink(missing_ok=True)
+
+
+def save_config(config: AutomationConfig, path: str | Path) -> None:
+    write_private_file(Path(path).resolve(), render_config(config))

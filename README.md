@@ -93,8 +93,10 @@ export XIAN_DEX_AUTOMATION_PRIVATE_KEY=...
 Then set `wallet.execute: true` in `config.yaml` (or via the admin UI). The
 admin UI can also generate, rotate, or import the configured service wallet
 key file after it is unlocked with the admin token. It cannot change the
-key-file path over HTTP. Any key change forces `wallet.execute: false`, so a
-new or imported wallet always starts in dry-run mode.
+key-file path over HTTP. Replacing a key moves no funds: the previous key is
+kept beside the key file as `<name>.<UTC time>`. Any key change forces
+`wallet.execute: false`, so a new or imported wallet always starts in dry-run
+mode.
 
 For on-chain custody, set `custody.mode: strategy_vault` and copy the exact
 deployed pair, direction, keeper, trade/budget, slippage, cooldown, and deadline

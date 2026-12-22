@@ -10,3 +10,5 @@ state/
 *.sqlite3
 .DS_Store
 graphify-out/
+config.yaml
+wallet.key*

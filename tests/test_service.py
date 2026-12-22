@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import pytest
 from fastapi.testclient import TestClient
 from xian_py.wallet import Wallet
 
@@ -428,3 +429,21 @@ def test_import_wallet_key_persists_file(tmp_path) -> None:
     assert response.json()["address"] == wallet.public_key
     assert wallet.private_key not in response.text
     assert load_config(config_path).wallet.private_key_file == key_file
+
+
+@pytest.mark.parametrize("route", ["generate", "import"])
+def test_replacing_the_wallet_keeps_the_key_that_still_owns_funds(tmp_path, route) -> None:
+    client, _config_path = make_client(tmp_path)
+    key_file = tmp_path / "wallet.key"
+    client.post("/wallet/generate", json={}, headers=admin_headers())
+    first = key_file.read_text(encoding="utf-8")
+
+    body = {"overwrite": True, "private_key": Wallet().private_key}
+    for _ in range(2):
+        response = client.post(f"/wallet/{route}", json=body, headers=admin_headers())
+        assert response.status_code == 200
+
+    assert key_file.read_text(encoding="utf-8") != first
+    kept = [path for path in tmp_path.glob("wallet.key.*") if path.read_text() == first]
+    assert len(kept) == 1
+    assert {path.stat().st_mode & 0o777 for path in tmp_path.glob("wallet.key*")} == {0o600}

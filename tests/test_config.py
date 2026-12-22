@@ -12,6 +12,7 @@ from xian_dex_automation.config import (
     load_config,
     normalize_config_paths,
     parse_config_text,
+    write_private_file,
 )
 from xian_dex_automation.dex import install_contracting_decimal_context
 
@@ -181,3 +182,17 @@ def test_distinct_rule_identities_keep_independent_market_state():
         ("first", 1),
         ("second", 2),
     ]
+
+
+def test_a_failed_write_keeps_the_previous_file_and_leaves_no_copy(tmp_path, monkeypatch):
+    target = tmp_path / "keys" / "bot" / "wallet.key"
+    write_private_file(target, "first\n")
+
+    def full_disk(_descriptor):
+        raise OSError("no space left on device")
+
+    monkeypatch.setattr("os.fsync", full_disk)
+    with pytest.raises(OSError, match="no space"):
+        write_private_file(target, "second\n")
+    assert target.read_text() == "first\n"
+    assert list(target.parent.iterdir()) == [target]
