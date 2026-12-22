@@ -305,21 +305,6 @@ class DexClient:
             )
         return xian_deadline(seconds_from_now, base_time=base_time)
 
-    async def swap_exact_in(
-        self,
-        snapshot: PairSnapshot,
-        action: SwapExactInActionConfig,
-        *,
-        amount_out_min: Decimal,
-        chi: int | None = None,
-    ) -> Any:
-        plan = await self.build_swap_exact_in_call(
-            snapshot,
-            action,
-            amount_out_min=amount_out_min,
-        )
-        return await self.submit_call_plan(plan, chi=chi)
-
     async def build_swap_exact_in_call(
         self,
         snapshot: PairSnapshot,

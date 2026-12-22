@@ -28,26 +28,7 @@ from xian_dex_automation.dex import (
 )
 
 
-class FakeContract:
-    def __init__(self) -> None:
-        self.calls: list[dict] = []
-
-    async def send(self, function: str, **kwargs):
-        self.calls.append({"function": function, "kwargs": kwargs})
-        return object()
-
-
 class FakeClient:
-    def __init__(self) -> None:
-        self.contracts: dict[str, FakeContract] = {}
-
-    def contract(self, name: str) -> FakeContract:
-        contract = self.contracts.get(name)
-        if contract is None:
-            contract = FakeContract()
-            self.contracts[name] = contract
-        return contract
-
     async def get_node_status(self):
         return SimpleNamespace(latest_block_time_iso="2026-07-12T12:00:00Z")
 
@@ -176,9 +157,8 @@ def test_quote_rejects_input_below_one_source_token_unit() -> None:
 
 
 def test_swap_exact_in_preserves_decimal_payloads() -> None:
-    fake_client = FakeClient()
     dex = DexClient(AutomationConfig())
-    dex._client = fake_client
+    dex._client = FakeClient()
     dex.wallet_address = "a" * 64
     snapshot = PairSnapshot(
         pair_id=1,
@@ -194,23 +174,21 @@ def test_swap_exact_in_preserves_decimal_payloads() -> None:
         deadline_seconds=300,
     )
 
-    asyncio.run(
-        dex.swap_exact_in(
+    call = asyncio.run(
+        dex.build_swap_exact_in_call(
             snapshot,
             action,
             amount_out_min=Decimal("4.123456789"),
         )
     )
 
-    call = fake_client.contracts["con_dex"].calls[0]
-    assert call["function"] == "swapExactTokenForToken"
-    assert call["kwargs"]["amountIn"] == Decimal("5.25")
-    assert call["kwargs"]["amountOutMin"] == Decimal("4.123456789")
-    assert call["kwargs"]["deadline"] == {"__time__": [2026, 7, 12, 12, 4, 55, 0]}
+    assert (call.contract, call.function) == ("con_dex", "swapExactTokenForToken")
+    assert call.kwargs["amountIn"] == Decimal("5.25")
+    assert call.kwargs["amountOutMin"] == Decimal("4.123456789")
+    assert call.kwargs["deadline"] == {"__time__": [2026, 7, 12, 12, 4, 55, 0]}
 
 
 def test_strategy_vault_swap_calls_only_the_constrained_entrypoint() -> None:
-    fake_client = FakeClient()
     config = AutomationConfig(
         custody=CustodyConfig(
             mode="strategy_vault",
@@ -226,7 +204,7 @@ def test_strategy_vault_swap_calls_only_the_constrained_entrypoint() -> None:
         )
     )
     dex = DexClient(config)
-    dex._client = fake_client
+    dex._client = FakeClient()
     dex.wallet_address = "a" * 64
     snapshot = PairSnapshot(
         pair_id=1,
@@ -242,21 +220,19 @@ def test_strategy_vault_swap_calls_only_the_constrained_entrypoint() -> None:
         deadline_seconds=300,
     )
 
-    asyncio.run(
-        dex.swap_exact_in(
+    call = asyncio.run(
+        dex.build_swap_exact_in_call(
             snapshot,
             action,
             amount_out_min=Decimal("4.1"),
         )
     )
 
-    call = fake_client.contracts["con_my_strategy"].calls[0]
-    assert call["function"] == "execute_swap"
-    assert call["kwargs"]["amount_in"] == Decimal("5")
-    assert call["kwargs"]["amount_out_min"] == Decimal("4.1")
-    assert "recipient" not in call["kwargs"]
-    assert "con_dex" not in fake_client.contracts
-    assert call["kwargs"]["deadline"] == {"__time__": [2026, 7, 12, 12, 4, 55, 0]}
+    assert (call.contract, call.function) == ("con_my_strategy", "execute_swap")
+    assert call.kwargs["amount_in"] == Decimal("5")
+    assert call.kwargs["amount_out_min"] == Decimal("4.1")
+    assert "recipient" not in call.kwargs
+    assert call.kwargs["deadline"] == {"__time__": [2026, 7, 12, 12, 4, 55, 0]}
 
 
 def test_strategy_vault_execution_requires_the_configured_keeper_key(
