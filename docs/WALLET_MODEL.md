@@ -111,7 +111,7 @@ uv run --extra dev python scripts/bootstrap_strategy_vault.py --execute
 
 The helper treats 100 currency as a minimum floor. Once the exact keeper call
 kwargs are known, it estimates that same call, turns the estimate into the
-chi to supply with xian-py's `chi_to_supply` (the estimate plus a fixed 2-chi
+chi to supply with `swap_chi_to_supply` (the estimate plus a fixed 10-chi
 margin), reads `chi_cost.current_value()`, and raises the target to
 `ceil(supplied_chi / chi_cost)` when necessary. `--keeper-gas-funding` remains
 an operator-specified minimum override. The prepared call plan and the

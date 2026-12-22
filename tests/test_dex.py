@@ -8,6 +8,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
+from xian_py.exception import TransactionError
 from xian_py.wallet import Wallet
 
 from xian_dex_automation.config import (
@@ -23,6 +24,7 @@ from xian_dex_automation.dex import (
     DexClient,
     PairSnapshot,
     decimal_value,
+    swap_chi_to_supply,
     with_basis_points,
     xian_deadline,
 )
@@ -308,7 +310,7 @@ def test_prepare_call_uses_sdk_bytes_and_does_not_broadcast(monkeypatch):
     payload = json.loads(prepared.transaction.json_bytes)["payload"]
     assert payload["kwargs"] == {"amountIn": {"__fixed__": "5.25"}}
     assert payload["nonce"] == 7
-    assert payload["chi_supplied"] == 1236  # the estimate plus the SDK margin
+    assert payload["chi_supplied"] == 1244  # the estimate plus the swap margin
     assert payload["sender"] == wallet.public_key
     assert prepared.transaction == prepare_transaction(prepared.transaction.json_bytes)
     broadcast.assert_not_called()
@@ -373,3 +375,34 @@ def test_direct_swap_refuses_a_recipient_nobody_can_spend_from(recipient):
             snapshot, SwapExactInActionConfig(src="currency", amount_in=Decimal("1")),
             amount_out_min=Decimal("0.9"),
         ))
+
+
+def test_prepare_never_signs_a_swap_that_fails_in_simulation(monkeypatch):
+    wallet = Wallet("1" * 64)
+    dex = DexClient(AutomationConfig(network={"chain_id": "xian-local"}))
+    dex.wallet_address = wallet.public_key
+    simulation = {"status": 1, "result": "INSUFFICIENT_OUTPUT_AMOUNT", "chi_used": 900}
+    dex._client = SimpleNamespace(
+        wallet=wallet,
+        node_url="http://127.0.0.1:26657",
+        session=object(),
+        get_chain_id=AsyncMock(return_value="xian-local"),
+        estimate_chi=AsyncMock(return_value={"estimated": 900, "simulation": simulation}),
+    )
+    monkeypatch.setattr("xian_py.transaction.get_nonce_async", AsyncMock(return_value=7))
+    plan = ContractCallPlan("con_dex", "swapExactTokenForToken", {})
+    with pytest.raises(DexAutomationError, match="would fail: INSUFFICIENT_OUTPUT_AMOUNT"):
+        asyncio.run(dex.prepare_call_plan(plan))
+
+
+@pytest.mark.parametrize(
+    ("estimated", "supplied"),
+    [(3_850, 3_860), (199_989, 199_999), (199_995, 200_000), (200_000, 200_000)],
+)
+def test_swap_chi_adds_the_swap_margin_within_the_transaction_limit(estimated, supplied):
+    assert swap_chi_to_supply(estimated) == supplied
+
+
+def test_swap_chi_refuses_an_estimate_above_the_transaction_limit():
+    with pytest.raises(TransactionError, match="exceeds the per-transaction limit"):
+        swap_chi_to_supply(200_001)

@@ -205,10 +205,10 @@ def test_keeper_exercise_plans_the_simulated_chi_plus_the_margin(monkeypatch, tm
     plan = asyncio.run(bootstrap._prepare_exercise(config))
 
     assert estimate_calls == [{}]
-    assert (plan.supplied_chi, plan.chi_cost, plan.required_currency) == (2_587, 20, 130)
+    assert (plan.supplied_chi, plan.chi_cost, plan.required_currency) == (2_595, 20, 130)
     assert plan.details["chi"] == {
         "estimated": 2_585,
-        "supplied": 2_587,
+        "supplied": 2_595,
         "chi_cost": 20,
         "required_keeper_currency": "130",
     }

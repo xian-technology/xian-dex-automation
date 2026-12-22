@@ -9,7 +9,7 @@ from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from typing import Any
 
-from xian_py import chi_to_supply
+from xian_py import MAX_TX_CHI, chi_to_supply
 from xian_py import transaction as tr
 from xian_runtime_types.decimal import CONTEXT as CONTRACTING_CONTEXT
 from xian_runtime_types.decimal import ContractingDecimal, canonical_fixed
@@ -19,6 +19,11 @@ from .credentials import credential_source
 from .submission import PreparedSwap
 
 DEADLINE_SAFETY_MARGIN_SECONDS = 5
+# Chi added to a swap's simulated cost. Swaps that land first change the
+# reserves; on a new pool that raised the cost by up to 10 chi (measured
+# 2026-12-22). Running out of chi pays the whole budget, while unused chi pays
+# half, so this costs at most 5 chi.
+SWAP_CHI_MARGIN = 10
 # A token credits any string. Nobody can spend from an account outside these forms.
 RECIPIENT = re.compile(r"[0-9a-f]{64}|con_[a-z0-9_]+")
 
@@ -27,6 +32,11 @@ logger = logging.getLogger(__name__)
 
 class DexAutomationError(RuntimeError):
     pass
+
+
+def swap_chi_to_supply(estimated: int) -> int:
+    """The chi to supply for a swap whose simulation used ``estimated`` chi."""
+    return max(chi_to_supply(estimated), min(estimated + SWAP_CHI_MARGIN, MAX_TX_CHI))
 
 
 def install_contracting_decimal_context() -> None:
@@ -387,6 +397,9 @@ class DexClient:
         if self.config.network.chain_id not in (None, chain_id):
             raise DexAutomationError("RPC chain does not match the configured chain")
         estimate = await self.client.estimate_chi(plan.contract, plan.function, plan.kwargs)
+        simulation = estimate["simulation"]
+        if simulation.get("status"):
+            raise DexAutomationError(f"the swap would fail: {simulation.get('result')}")
         nonce = await tr.get_nonce_async(
             self.client.node_url,
             self.wallet_address,
@@ -401,7 +414,7 @@ class DexClient:
                     "function": plan.function,
                     "kwargs": plan.kwargs,
                     "nonce": nonce,
-                    "chi_supplied": chi_to_supply(estimate["estimated"]),
+                    "chi_supplied": swap_chi_to_supply(estimate["estimated"]),
                 },
                 self.client.wallet,
             )

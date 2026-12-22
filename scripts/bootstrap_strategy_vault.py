@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Any
 
 from contracting.compilation.artifacts import compile_contract_source
-from xian_py import Wallet, Xian, chi_to_supply
+from xian_py import Wallet, Xian
 from xian_py.models import TransactionSubmission
 from xian_py.signers import load_signing_wallet
 
@@ -27,7 +27,12 @@ from xian_dex_automation.config import (
     WalletConfig,
     save_config,
 )
-from xian_dex_automation.dex import ContractCallPlan, DexClient, minimum_output
+from xian_dex_automation.dex import (
+    ContractCallPlan,
+    DexClient,
+    minimum_output,
+    swap_chi_to_supply,
+)
 
 ROOT = Path(__file__).resolve().parents[1]
 WORKSPACE_ROOT = ROOT.parent
@@ -331,7 +336,7 @@ async def _prepare_exercise(
             call.kwargs,
         )
         estimated_chi = int(estimate["estimated"])
-        supplied_chi = chi_to_supply(estimated_chi)
+        supplied_chi = swap_chi_to_supply(estimated_chi)
         chi_cost = int(await dex.client.contract("chi_cost").call("current_value"))
         required_currency = _required_keeper_currency(
             chi=supplied_chi,
