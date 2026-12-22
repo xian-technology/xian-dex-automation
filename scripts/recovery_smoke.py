@@ -295,6 +295,12 @@ async def crash_and_reload(settings, config, store, settings_path):
 
 async def prepare_probe(config, *, revert):
     async with DexClient(config) as dex:
+        if revert:
+            # The price moves after the simulation, so only the chain refuses it.
+            simulate = dex.client.estimate_chi
+            dex.client.estimate_chi = lambda contract, function, kwargs: simulate(
+                contract, function, {**kwargs, "amountOutMin": Decimal("0")}
+            )
         snapshot = await dex.get_pair_snapshot(config.rules[0].trigger.pair_id)
         prepared = await dex.prepare_swap(
             snapshot,

@@ -174,3 +174,48 @@ def test_completed_batch_still_rejects_real_balance_mismatch(validators):
     ]
     assert "never-used" not in str(failure.value)
     assert len([call for call in state.calls if call[0] == "balance"]) == 5
+
+
+def test_revert_probe_signs_a_swap_that_only_the_chain_refuses(monkeypatch):
+    import asyncio
+    from decimal import Decimal
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock
+
+    from xian_py import Wallet
+
+    from xian_dex_automation.config import AutomationConfig
+    from xian_dex_automation.dex import ContractCallPlan, DexClient
+
+    async def estimate_chi(contract, function, kwargs):
+        refused = kwargs["amountOutMin"] > 1
+        simulation = {"status": int(refused), "result": "INSUFFICIENT_OUTPUT_AMOUNT"}
+        return {"estimated": 900, "simulation": simulation}
+
+    async def build(self, snapshot, action, *, amount_out_min):
+        return ContractCallPlan("con_dex", "swap", {"amountOutMin": amount_out_min})
+
+    async def connect(self):
+        wallet = Wallet("1" * 64)
+        self.wallet_address = wallet.public_key
+        self._client = SimpleNamespace(
+            wallet=wallet,
+            node_url="http://127.0.0.1:26657",
+            session=object(),
+            get_chain_id=AsyncMock(return_value="xian-local"),
+            estimate_chi=estimate_chi,
+        )
+        return self
+
+    monkeypatch.setattr(DexClient, "__aenter__", connect)
+    monkeypatch.setattr(DexClient, "__aexit__", AsyncMock(return_value=None))
+    monkeypatch.setattr(DexClient, "get_pair_snapshot", AsyncMock())
+    monkeypatch.setattr(DexClient, "build_swap_exact_in_call", build)
+    monkeypatch.setattr("xian_py.transaction.get_nonce_async", AsyncMock(return_value=7))
+    rule = SimpleNamespace(trigger=SimpleNamespace(pair_id=1), action=None)
+    config = SimpleNamespace(network=AutomationConfig().network, rules=[rule])
+
+    for revert in (True, False):
+        _, prepared = asyncio.run(smoke.prepare_probe(config, revert=revert))
+        signed = json.loads(prepared.transaction.json_bytes)["payload"]["kwargs"]
+        assert (Decimal(signed["amountOutMin"]["__fixed__"]) > 1) is revert
