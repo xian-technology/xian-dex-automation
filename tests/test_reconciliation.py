@@ -1,5 +1,4 @@
 import asyncio
-from decimal import Decimal
 
 import pytest
 from test_execution_journal import begin
@@ -69,7 +68,8 @@ def test_crash_after_broadcast_recovers_receipt_without_resigning(tmp_path, monk
     assert len(network.broadcasts) == 1
     assert result["tx_hash"] == pending.prepared.transaction.tx_hash
     assert len(store.list_runs()) == 1
-    assert store.get_rule_state("r1").baseline_price == Decimal("1.02")
+    state = store.get_rule_state("r1")
+    assert state.baseline_price is None and state.last_action_at is not None
     assert store.pending_execution() is None
 
 

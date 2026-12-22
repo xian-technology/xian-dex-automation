@@ -123,7 +123,7 @@ A full node transaction pool keeps the swap pending so recovery can retry the
 same signed bytes when the node has capacity.
 
 `GET /runs` exposes the existing run as `pending`, including its hash and any
-`details.recovery_error`. Confirmed success atomically records the run, updates
+`details.recovery_error`. Confirmed success atomically records the run, clears
 the baseline, and starts cooldown at reconciliation time. Confirmed failure or a
 definitive rejection of the first broadcast records failure without advancing
 rule state. When an attempted transaction has no readable receipt, recovery reads
@@ -270,8 +270,9 @@ ID, so duplicate IDs are rejected when loading or publishing a configuration.
 
 - **Trigger** `price_move` — stores the first observed pair price as a
   baseline, fires when the pair price moves by the configured basis points
-  from that baseline. After a dry-run or executed action, the current
-  price becomes the new baseline.
+  from that baseline. After a dry-run action, the current price becomes the new
+  baseline. After a confirmed swap, the next observed price does, so the swap's
+  own price impact cannot trigger the rule again.
 - **Action** `swap_exact_in` — quotes the input using the router's source-token
   precision, applies `max_slippage_bps`, and calls `con_dex.swapExactTokenForToken`
   when execution is enabled. If the input or quoted output rounds to zero, the

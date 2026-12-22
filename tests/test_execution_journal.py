@@ -35,7 +35,6 @@ def begin(store):
     return store.begin_execution(
         rule_id="r1",
         prepared=prepared_swap(),
-        next_baseline_price=Decimal("1.02"),
         reason="price_move_threshold_reached",
         details={"pair_id": 1},
     )
@@ -67,7 +66,7 @@ def test_completion_atomically_records_outcome_and_rule_state(tmp_path, success)
     assert store.pending_execution() is None
     assert len(store.list_runs()) == 1
     state = store.get_rule_state("r1")
-    assert state.baseline_price == (Decimal("1.02") if success else Decimal("1"))
+    assert state.baseline_price == (None if success else Decimal("1"))
     assert state.last_action_at == (now if success else None)
     with pytest.raises(ValueError, match="active execution"):
         store.finish_execution(pending.run_id, success=True, now=now)
@@ -103,3 +102,16 @@ def test_corrupt_saved_chain_is_not_recovered(tmp_path):
         connection.execute("UPDATE pending_execution SET chain_id = 'wrong'")
     with pytest.raises(ValueError, match="chain"):
         store.pending_execution()
+
+
+def test_journal_from_an_earlier_release_keeps_its_pending_swap(tmp_path):
+    store = AutomationStore(tmp_path / "state.sqlite3")
+    pending = begin(store)
+    with store.connect() as connection:
+        connection.execute(
+            "ALTER TABLE pending_execution ADD COLUMN next_baseline_price text not null default '1'"
+        )
+    upgraded = AutomationStore(store.path)
+    assert upgraded.pending_execution() == pending
+    upgraded.finish_execution(pending.run_id, success=True, now=datetime.now(UTC))
+    begin(upgraded)

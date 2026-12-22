@@ -27,8 +27,8 @@ could permit a second writer while the first is still submitting.
 `dex.DexClient.prepare_swap` uses `xian-py` to prepare an immutable signed
 transaction without broadcasting. A transaction in SQLite creates its `pending`
 run and singleton `pending_execution` journal together. The journal contains
-signed bytes, hash, original RPC/chain, target baseline, and a durable
-`broadcast_attempted` marker. No private key is stored.
+signed bytes, hash, original RPC/chain, and a durable `broadcast_attempted`
+marker. No private key is stored.
 
 `execution.reconcile_execution` runs under the same execution lock. It marks an
 attempt before sending any bytes through `submission.SwapTransport`. Recovery

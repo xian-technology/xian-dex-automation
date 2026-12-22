@@ -314,7 +314,6 @@ class AutomationWorker:
         self.store.begin_execution(
             rule_id=rule.id,
             prepared=prepared,
-            next_baseline_price=decision.next_baseline_price,
             reason=decision.reason,
             details=details,
         )

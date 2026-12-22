@@ -315,7 +315,6 @@ async def reverted_then_followup(config, store):
         pending = store.begin_execution(
             rule_id=config.rules[0].id,
             prepared=rejected,
-            next_baseline_price=snapshot.price_token1_per_token0,
             reason="e2e_forced_slippage",
             details={},
         )
@@ -361,7 +360,6 @@ async def missing_receipt_then_independent(settings, config, store, *, success):
         pending = store.begin_execution(
             rule_id=original.id,
             prepared=prepared,
-            next_baseline_price=snapshot.price_token1_per_token0,
             reason="e2e_missing_receipt",
             details={},
         )

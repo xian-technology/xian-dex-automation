@@ -271,3 +271,41 @@ def test_worker_falls_back_to_configured_pairs_when_sync_event_omits_pair(
     )
 
     assert pair_ids == [1, 2]
+
+
+def test_a_swap_is_not_triggered_again_by_its_own_price_impact(tmp_path, network) -> None:
+    """One market move of 2% must sell once, not until the wallet is empty."""
+    worker, store, rule = make_worker(tmp_path, execute=True)
+    rule = rule.model_copy(
+        update={
+            "trigger": rule.trigger.model_copy(update={"direction": "down", "cooldown_seconds": 0}),
+            "action": rule.action.model_copy(update={"src": "con_token"}),
+        }
+    )
+    worker.config.rules = [rule]
+
+    class Pool(FakeDex):
+        token, xian = Decimal(100), Decimal(98)
+
+        async def get_pair_snapshot(self, pair_id):
+            return PairSnapshot(pair_id, "con_token", "currency", self.token, self.xian)
+
+    dex = Pool()
+
+    def execute(prepared):
+        # The pool moves only through this rule's own swap (x * y = k).
+        product = dex.token * dex.xian
+        dex.token += rule.action.amount_in
+        dex.xian = product / dex.token
+        network.receipt = receipt(prepared)
+
+    network.on_broadcast = execute
+    for _ in range(5):  # each swap emits one Sync event, which evaluates the pair again
+        asyncio.run(worker.evaluate_pair(dex, 1))
+        network.receipt = None
+
+    assert len(network.broadcasts) == 1
+
+    dex.xian = dex.xian * Decimal("0.98")
+    asyncio.run(worker.evaluate_pair(dex, 1))
+    assert len(network.broadcasts) == 2

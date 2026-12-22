@@ -162,18 +162,19 @@ class AutomationStore:
                     chain_id text not null,
                     tx_json blob not null,
                     tx_hash text not null,
-                    next_baseline_price text not null,
                     broadcast_attempted integer not null default 0
                         check (broadcast_attempted in (0, 1))
                 )"""
             )
+            columns = connection.execute("pragma table_info(pending_execution)")
+            if any(column["name"] == "next_baseline_price" for column in columns):
+                connection.execute("alter table pending_execution drop column next_baseline_price")
 
     def begin_execution(
         self,
         *,
         rule_id: str,
         prepared: PreparedSwap,
-        next_baseline_price: Decimal,
         reason: str,
         details: dict[str, Any],
     ) -> PendingExecution:
@@ -188,15 +189,14 @@ class AutomationStore:
             )
             connection.execute(
                 """insert into pending_execution
-                    (slot, run_id, rpc_url, chain_id, tx_json, tx_hash, next_baseline_price)
-                    values (1, ?, ?, ?, ?, ?, ?)""",
+                    (slot, run_id, rpc_url, chain_id, tx_json, tx_hash)
+                    values (1, ?, ?, ?, ?, ?)""",
                 (
                     run_id,
                     prepared.rpc_url,
                     prepared.chain_id,
                     prepared.transaction.json_bytes,
                     prepared.transaction.tx_hash,
-                    str(next_baseline_price),
                 ),
             )
         return PendingExecution(run_id, rule_id, prepared, False, reason, dict(details))
@@ -318,13 +318,10 @@ class AutomationStore:
                 raise ValueError("no matching active execution")
             result = self._execution_result(row, success, error)
             if success:
+                # The swap itself moved the price. Measure the next move from the
+                # market after it, or its own impact could trigger the rule again.
                 self._save_rule_state(
-                    connection,
-                    row["rule_id"],
-                    RuleRuntimeState(
-                        baseline_price=Decimal(row["next_baseline_price"]),
-                        last_action_at=now,
-                    ),
+                    connection, row["rule_id"], RuleRuntimeState(last_action_at=now)
                 )
             connection.execute(
                 "update runs set status = ?, reason = ?, details_json = ? where id = ?",

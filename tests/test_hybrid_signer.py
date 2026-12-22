@@ -31,8 +31,6 @@ def test_service_custody_uses_original_address(custody, monkeypatch):
 
 
 def test_strict_keeper_journal_reproduces_compact_submission(tmp_path, monkeypatch):
-    from decimal import Decimal
-
     from xian_py.account_master import MasterAccountTransitionDraft
     from xian_py.transaction import create_tx, prepare_transaction
 
@@ -63,7 +61,6 @@ def test_strict_keeper_journal_reproduces_compact_submission(tmp_path, monkeypat
     store.begin_execution(
         rule_id="r1",
         prepared=PreparedSwap("http://localhost:26657", "local-test", prepared),
-        next_baseline_price=Decimal(1),
         reason="test",
         details={},
     )
