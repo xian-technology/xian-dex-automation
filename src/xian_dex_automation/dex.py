@@ -3,6 +3,7 @@ from __future__ import annotations
 import decimal as decimal_module
 import logging
 import os
+import re
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
@@ -18,6 +19,8 @@ from .credentials import credential_source
 from .submission import PreparedSwap
 
 DEADLINE_SAFETY_MARGIN_SECONDS = 5
+# A token credits any string. Nobody can spend from an account outside these forms.
+RECIPIENT = re.compile(r"[0-9a-f]{64}|con_[a-z0-9_]+")
 
 logger = logging.getLogger(__name__)
 
@@ -345,10 +348,6 @@ class DexClient:
                 },
             )
 
-        recipient = action.recipient or self.config.wallet.recipient or self.wallet_address
-        if recipient is None:
-            raise DexAutomationError("swap recipient is not configured")
-
         return ContractCallPlan(
             contract=self.config.dex.router_contract,
             function="swapExactTokenForToken",
@@ -357,10 +356,20 @@ class DexClient:
                 "amountOutMin": amount_out_min,
                 "pair": snapshot.pair_id,
                 "src": action.src,
-                "to": recipient,
+                "to": self._recipient(action),
                 "deadline": await self.transaction_deadline(action.deadline_seconds),
             },
         )
+
+    def _recipient(self, action: SwapExactInActionConfig) -> str:
+        recipient = action.recipient or self.config.wallet.recipient or self.wallet_address
+        if recipient is None:
+            raise DexAutomationError("swap recipient is not configured")
+        if not RECIPIENT.fullmatch(recipient):
+            raise DexAutomationError(
+                "swap recipient must be a 64-character lowercase hex address or a con_ contract"
+            )
+        return recipient
 
     async def submit_call_plan(
         self,

@@ -179,7 +179,7 @@ def test_swap_exact_in_preserves_decimal_payloads() -> None:
     fake_client = FakeClient()
     dex = DexClient(AutomationConfig())
     dex._client = fake_client
-    dex.wallet_address = "automation-wallet"
+    dex.wallet_address = "a" * 64
     snapshot = PairSnapshot(
         pair_id=1,
         token0="con_token",
@@ -381,6 +381,19 @@ def test_direct_swap_requires_a_recipient_before_signing():
     snapshot = PairSnapshot(1, "currency", "con_token", Decimal("100"), Decimal("100"))
     with pytest.raises(DexAutomationError, match="recipient"):
         asyncio.run(dex.prepare_swap(
+            snapshot, SwapExactInActionConfig(src="currency", amount_in=Decimal("1")),
+            amount_out_min=Decimal("0.9"),
+        ))
+
+
+@pytest.mark.parametrize("recipient", ["abc", "ab" * 31 + "a", "AB" * 32, "0x" + "ab" * 32, "con_"])
+def test_direct_swap_refuses_a_recipient_nobody_can_spend_from(recipient):
+    dex = DexClient(AutomationConfig(wallet={"recipient": recipient}))
+    dex.wallet_address = "ab" * 32
+    dex.transaction_deadline = AsyncMock()
+    snapshot = PairSnapshot(1, "currency", "con_token", Decimal("100"), Decimal("100"))
+    with pytest.raises(DexAutomationError, match="recipient"):
+        asyncio.run(dex.build_swap_exact_in_call(
             snapshot, SwapExactInActionConfig(src="currency", amount_in=Decimal("1")),
             amount_out_min=Decimal("0.9"),
         ))
