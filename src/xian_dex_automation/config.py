@@ -2,13 +2,16 @@ from __future__ import annotations
 
 import os
 import tempfile
-from decimal import Decimal
+from decimal import ROUND_CEILING, Decimal
 from pathlib import Path
 from typing import Literal, Self
 
 import yaml
 from pydantic import BaseModel, Field, field_validator, model_validator
-from xian_runtime_types.decimal import canonical_fixed
+from xian_runtime_types.decimal import CONTEXT, canonical_fixed
+
+# The smallest amount a contract can represent.
+CONTRACT_UNIT = Decimal(1).scaleb(-30)
 
 
 class ConfigLoader(yaml.SafeLoader):
@@ -97,14 +100,24 @@ class SwapExactInActionConfig(BaseModel):
     type: Literal["swap_exact_in"] = "swap_exact_in"
     src: str
     amount_in: Decimal = Field(gt=0)
+    # Output tokens per source token, after pool fee and price impact.
+    min_price: Decimal | None = Field(default=None, gt=0)
     max_slippage_bps: int = Field(default=100, ge=0, lt=10_000)
     deadline_seconds: int = Field(default=300, gt=0)
     recipient: str | None = None
 
-    @field_validator("amount_in", mode="before")
+    @field_validator("amount_in", "min_price", mode="before")
     @classmethod
-    def coerce_amount_in(cls, value: object) -> object:
-        return exact_amount(value)
+    def coerce_decimal(cls, value: object) -> object:
+        return None if value is None else exact_amount(value)
+
+    @property
+    def minimum_at_min_price(self) -> Decimal:
+        """The least output this action accepts, whatever the pool quotes."""
+        if self.min_price is None:
+            return Decimal(0)
+        minimum = CONTEXT.multiply(self.amount_in, self.min_price)
+        return minimum.quantize(CONTRACT_UNIT, rounding=ROUND_CEILING, context=CONTEXT)
 
 
 class RuleConfig(BaseModel):

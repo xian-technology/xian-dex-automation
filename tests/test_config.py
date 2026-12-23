@@ -9,9 +9,11 @@ from pydantic import ValidationError
 
 from xian_dex_automation.config import (
     AutomationConfig,
+    SwapExactInActionConfig,
     load_config,
     normalize_config_paths,
     parse_config_text,
+    save_config,
     write_private_file,
 )
 from xian_dex_automation.dex import install_contracting_decimal_context
@@ -58,6 +60,32 @@ def test_install_contracting_decimal_context_for_async_tasks() -> None:
         assert str(ContractingDecimal("9980.099711")) == "9980.099711"
     finally:
         decimal.setcontext(previous)
+
+
+@pytest.mark.parametrize("value", ["0", "-1", "nan", True])
+def test_min_price_must_be_a_positive_exact_amount(value) -> None:
+    with pytest.raises(ValidationError):
+        SwapExactInActionConfig(src="currency", amount_in="1", min_price=value)
+
+
+def test_min_price_survives_saving_the_configuration_exactly(tmp_path) -> None:
+    path = tmp_path / "config.yaml"
+    rule = """
+rules:
+  - id: r
+    trigger: {pair_id: 1, threshold_bps: 100}
+    action: {src: currency, amount_in: 3, min_price: 0.123456789012345678901234567891}
+"""
+    path.write_text(rule, encoding="utf-8")
+    save_config(load_config(path), path)
+    assert load_config(path).rules[0].action.minimum_at_min_price == Decimal(
+        "0.370370367037037036703703703673"
+    )
+
+
+def test_the_minimum_from_min_price_rounds_up_to_a_contract_amount() -> None:
+    action = SwapExactInActionConfig(src="currency", amount_in="0.5", min_price=f"1.{'0' * 29}1")
+    assert action.minimum_at_min_price == Decimal(f"0.5{'0' * 28}1")
 
 
 def test_strategy_vault_config_accepts_rules_inside_on_chain_envelope() -> None:

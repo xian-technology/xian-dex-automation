@@ -339,6 +339,7 @@ def _index_html() -> str:
           <label>Cooldown seconds <input id="cooldownSeconds" data-testid="cooldown-seconds" type="number" min="0" value="300"></label>
           <label>Source token <input id="srcToken" data-testid="src-token" value="currency"></label>
           <label>Amount in <input id="amountIn" data-testid="amount-in" value="1"></label>
+          <label>Min price <input id="minPrice" data-testid="min-price" placeholder="output per source token"></label>
           <label>Max slippage bps <input id="slippageBps" data-testid="slippage-bps" type="number" min="0" max="9999" value="100"></label>
           <label>Deadline seconds <input id="deadlineSeconds" data-testid="deadline-seconds" type="number" min="1" value="300"></label>
         </div>
@@ -433,6 +434,7 @@ def _index_html() -> str:
         type: "swap_exact_in",
         src: $("srcToken").value.trim(),
         amount_in: $("amountIn").value.trim(),
+        min_price: $("minPrice").value.trim() || null,
         max_slippage_bps: Number($("slippageBps").value),
         deadline_seconds: Number($("deadlineSeconds").value)
       }
@@ -446,6 +448,7 @@ def _index_html() -> str:
       $("cooldownSeconds").value = rule.trigger.cooldown_seconds;
       $("srcToken").value = rule.action.src;
       $("amountIn").value = rule.action.amount_in;
+      $("minPrice").value = rule.action.min_price ?? "";
       $("slippageBps").value = rule.action.max_slippage_bps;
       $("deadlineSeconds").value = rule.action.deadline_seconds;
     };
@@ -495,7 +498,7 @@ def _index_html() -> str:
         <tr>
           <td class="mono">${escapeHtml(rule.id)}</td>
           <td>pair ${escapeHtml(rule.trigger.pair_id)}, ${escapeHtml(rule.trigger.direction)}, ${escapeHtml(rule.trigger.threshold_bps)} bps</td>
-          <td>${escapeHtml(rule.action.amount_in)} ${escapeHtml(rule.action.src)}, slippage ${escapeHtml(rule.action.max_slippage_bps)} bps</td>
+          <td>${escapeHtml(rule.action.amount_in)} ${escapeHtml(rule.action.src)}, ${rule.action.min_price == null ? "no min price" : `min price ${escapeHtml(rule.action.min_price)}`}, slippage ${escapeHtml(rule.action.max_slippage_bps)} bps</td>
           <td class="row">
             <button class="secondary" data-edit="${escapeHtml(rule.id)}">Edit</button>
             <button class="danger" data-delete="${escapeHtml(rule.id)}">Delete</button>

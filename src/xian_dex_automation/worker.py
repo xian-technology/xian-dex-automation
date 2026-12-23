@@ -262,14 +262,24 @@ class AutomationWorker:
                 "details": details,
             }
 
+        price_floor = rule.action.minimum_at_min_price
+        amount_out_min = max(amount_out_min, price_floor)
         details.update(
             {
                 "amount_in": str(rule.action.amount_in),
                 "quoted_amount_out": str(quote),
+                "minimum_at_min_price": str(price_floor),
                 "amount_out_min": str(amount_out_min),
                 "src": rule.action.src,
             }
         )
+        if quote < price_floor:
+            return {
+                "rule_id": rule.id,
+                "status": "skipped",
+                "reason": "below_min_price",
+                "details": details,
+            }
 
         if not self.config.wallet.execute:
             self._record_action_state(rule, decision, now)

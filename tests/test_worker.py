@@ -168,6 +168,41 @@ def test_worker_limits_slippage_to_one_percent_at_contract_precision(
     assert Decimal(result["details"]["amount_out_min"]) == Decimal(minimum)
 
 
+def with_min_price(worker, rule, min_price: str) -> None:
+    rule.action.min_price = Decimal(min_price)
+    worker.config.rules = [rule]
+
+
+@pytest.mark.parametrize("execute", [False, True])
+def test_a_rule_never_trades_below_its_minimum_price(tmp_path, network, execute):
+    worker, store, rule = make_worker(tmp_path, execute=execute)
+    with_min_price(worker, rule, "2.01")  # 5 in must return at least 10.05
+    dex = FakeDex(quote=Decimal("10"))
+    before = store.get_rule_state(rule.id)
+
+    result = asyncio.run(worker.evaluate_pair(dex, 1))[0]
+
+    assert (result["status"], result["reason"]) == ("skipped", "below_min_price")
+    assert result["details"]["quoted_amount_out"] == "10"
+    assert Decimal(result["details"]["minimum_at_min_price"]) == Decimal("10.05")
+    assert dex.swap_calls == []
+    # The rule stays armed and trades once the price is acceptable again.
+    assert store.get_rule_state(rule.id) == before
+    dex.quote = Decimal("10.05")
+    assert asyncio.run(worker.evaluate_pair(dex, 1))[0]["status"] != "skipped"
+
+
+@pytest.mark.parametrize(("min_price", "minimum"), [("1.99", "9.95"), ("1.5", "9.9")])
+def test_the_signed_minimum_output_respects_both_limits(tmp_path, network, min_price, minimum):
+    worker, _, rule = make_worker(tmp_path, execute=True)
+    with_min_price(worker, rule, min_price)
+    dex = FakeDex(quote=Decimal("10"))
+
+    asyncio.run(worker.evaluate_pair(dex, 1))
+
+    assert dex.swap_calls[0]["amount_out_min"] == Decimal(minimum)
+
+
 def test_worker_records_quote_failures(tmp_path) -> None:
     worker, store, rule = make_worker(tmp_path, execute=True)
     dex = FakeDex(quote_error=RuntimeError("quote failed"))

@@ -74,7 +74,8 @@ first (a sandwich), and the vault then accepts any minimum within
 
 - An honest keeper still bounds the loss: the service derives
   `amount_out_min` from its own quote before submitting, and the router
-  reverts when the output falls below it.
+  reverts when the output falls below it. That quote can already be
+  manipulated; set the rule's `min_price` to bound the price itself.
 - A compromised or colluding keeper can submit a loose `amount_out_min` and
   pair it with a manipulated pool. The vault cannot tell that apart from a
   real price move.

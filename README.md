@@ -280,6 +280,14 @@ ID, so duplicate IDs are rejected when loading or publishing a configuration.
   when execution is enabled. If the input or quoted output rounds to zero, the
   run fails without changing the baseline or starting cooldown. The minimum
   output rounds up at 30 decimal places to respect the slippage limit.
+- **`min_price`** (optional, recommended) — the fewest output tokens per source
+  token that the rule accepts, after the pool fee and price impact. Below it the
+  rule skips with `below_min_price` and stays armed. The limit is also part of
+  the signed minimum output, so the swap reverts if the price falls before it
+  runs. The trigger, the quote and `max_slippage_bps` all use the pool's current
+  price, so none of them stops somebody who moves that price on purpose to
+  trigger the rule and trade against it. The larger `amount_in` is compared with
+  the pool, the more this pays.
 
 See [config.example.yaml](config.example.yaml) for the full shape.
 

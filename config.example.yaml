@@ -53,5 +53,9 @@ rules:
       type: "swap_exact_in"
       src: "currency"
       amount_in: "1"
+      # Never trade below this many output tokens per source token, fee and
+      # price impact included. Without it, somebody can move the pool price to
+      # trigger the rule and profit from its trade.
+      # min_price: "0.95"
       max_slippage_bps: 100
       deadline_seconds: 300
