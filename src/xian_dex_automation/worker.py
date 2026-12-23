@@ -357,8 +357,3 @@ class AutomationWorker:
 
         # Older Sync events without a pair ID still need to drive configured rules.
         return sorted({rule.trigger.pair_id for rule in self.config.rules if rule.enabled})
-
-
-async def sleep_forever() -> None:
-    while True:
-        await asyncio.sleep(3600)

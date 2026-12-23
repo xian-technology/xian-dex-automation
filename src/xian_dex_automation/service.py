@@ -83,14 +83,6 @@ def _require_admin_token(
         _require_same_origin(request)
 
 
-def _wallet_address(private_key: str | None) -> str | None:
-    if not private_key:
-        return None
-    from xian_py.wallet import Wallet
-
-    return Wallet(private_key).public_key
-
-
 def _generate_private_key() -> str:
     from xian_py.wallet import Wallet
 
