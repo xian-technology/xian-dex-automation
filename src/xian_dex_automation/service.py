@@ -416,7 +416,11 @@ def _index_html() -> str:
         : await response.text();
       if (!response.ok) {
         const detail = payload && payload.detail ? payload.detail : payload;
-        throw new Error(detail || response.statusText);
+        // A refused field comes as a list of {loc, msg}.
+        const text = Array.isArray(detail)
+          ? detail.map((issue) => `${issue.loc.at(-1)}: ${issue.msg}`).join("; ")
+          : detail;
+        throw new Error(text || response.statusText);
       }
       return payload;
     };
