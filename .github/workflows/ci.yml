@@ -29,7 +29,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           repository: ${{ github.repository_owner }}/xian-contracting
-          ref: 21601b0e4d10ba1b7dbf626153bea0a7f33771f4
+          ref: ed16bfdf85f72f2f9529e255b2d278da1b502c0e
           path: xian-contracting
 
       - uses: actions/checkout@v7
