@@ -8,7 +8,7 @@ from the adjacent `founder.key` on standard localnets.
 The helper uses 100 currency as a minimum keeper-balance floor, not a guessed
 final budget. After the exact quote and deadline kwargs exist, it estimates that
 same `execute_swap` call as the keeper, adds the fixed 10-chi swap margin
-(`swap_chi_to_supply`), reads `chi_cost.current_value()`, and calculates
+(`swap_chi_to_supply`), reads the state key `chi_cost.S:value`, and calculates
 `ceil(supplied_chi / chi_cost)`. The funding target is the greater of that live
 requirement and `--keeper-gas-funding`. The unchanged call plan then supplies
 that chi, so the estimate cannot drift from the executed kwargs.

@@ -167,9 +167,16 @@ class _FakeDex:
             estimate_calls.append(options)
             return {"estimated": 2_585, "simulation": {"chi_used": 2_585}}
 
-        chi_cost = SimpleNamespace(call=AsyncMock(return_value=20))
+        async def get_state(contract, variable, *keys):
+            return {("chi_cost", "S", "value"): 20}.get((contract, variable, *keys))
+
+        # Only the validators contract may call chi_cost.
+        chi_cost = SimpleNamespace(
+            call=AsyncMock(side_effect=RuntimeError("Caller is not the owner!"))
+        )
         self.client = SimpleNamespace(
             estimate_chi=estimate_chi,
+            get_state=get_state,
             contract=lambda name: chi_cost,
         )
 

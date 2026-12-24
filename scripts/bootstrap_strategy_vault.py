@@ -307,7 +307,7 @@ def _required_keeper_currency(*, chi: int, chi_cost: int) -> Decimal:
     if chi <= 0:
         raise BootstrapError("keeper chi estimate must be positive")
     if chi_cost <= 0:
-        raise BootstrapError("chi_cost.current_value must be positive")
+        raise BootstrapError("chi cost must be positive")
     return Decimal((chi + chi_cost - 1) // chi_cost)
 
 
@@ -337,7 +337,7 @@ async def _prepare_exercise(
         )
         estimated_chi = int(estimate["estimated"])
         supplied_chi = swap_chi_to_supply(estimated_chi)
-        chi_cost = int(await dex.client.contract("chi_cost").call("current_value"))
+        chi_cost = int(await dex.client.get_state("chi_cost", "S", "value"))
         required_currency = _required_keeper_currency(
             chi=supplied_chi,
             chi_cost=chi_cost,
