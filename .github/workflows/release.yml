@@ -13,34 +13,21 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Check out repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
-      - name: Read release notes
+      - name: Check the release
         id: notes
-        uses: xian-technology/xian-meta/.github/actions/release-notes@c9971a845320d885aacc4932731b96a7df353261 # main
+        uses: xian-technology/xian-meta/.github/actions/check-release@46aad7cfbdef45b0964f031282e79685f8733a74 # main
+        with:
+          versions: pyproject.toml
 
       - name: Set up Python 3.14
-        uses: actions/setup-python@v6
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: "3.14"
 
       - name: Install uv
-        uses: astral-sh/setup-uv@v7
-
-      - name: Validate release version
-        env:
-          RELEASE_TAG: ${{ github.ref_name }}
-        run: |
-          python - <<'PY'
-          import os
-          import tomllib
-          from pathlib import Path
-
-          expected = os.environ["RELEASE_TAG"].removeprefix("v")
-          actual = tomllib.loads(Path("pyproject.toml").read_text())["project"]["version"]
-          if actual != expected:
-              raise SystemExit(f"release tag {expected} does not match project version {actual}")
-          PY
+        uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7
 
       - name: Validate service
         run: |
@@ -64,12 +51,8 @@ jobs:
           sha256sum -- ./*.tar.gz > SHA256SUMS
 
       - name: Create GitHub release
-        env:
-          GH_TOKEN: ${{ github.token }}
-          RELEASE_NOTES: ${{ steps.notes.outputs.notes }}
-        run: |
-          gh release create "${GITHUB_REF_NAME}" \
-            release-dist/* \
-            --repo "${GITHUB_REPOSITORY}" \
-            --title "xian-dex-automation ${GITHUB_REF_NAME#v}" \
-            --notes "$RELEASE_NOTES" --generate-notes
+        uses: xian-technology/xian-meta/.github/actions/github-release@46aad7cfbdef45b0964f031282e79685f8733a74 # main
+        with:
+          name: xian-dex-automation
+          notes: ${{ steps.notes.outputs.notes }}
+          files: release-dist/*
