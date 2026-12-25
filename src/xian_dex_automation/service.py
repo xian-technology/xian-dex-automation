@@ -10,6 +10,7 @@ from typing import Any
 
 from fastapi import Body, Depends, FastAPI, Header, HTTPException, Request
 from fastapi.responses import HTMLResponse, PlainTextResponse
+from pydantic import ValidationError
 
 from .config import (
     AutomationConfig,
@@ -73,7 +74,7 @@ def _require_admin_token(
             headers={"WWW-Authenticate": "Bearer"},
         )
     supplied = authorization[len(prefix) :].strip()
-    if not hmac.compare_digest(supplied, expected):
+    if not hmac.compare_digest(supplied.encode(), expected.encode()):
         raise HTTPException(
             status_code=401,
             detail="invalid admin bearer token",
@@ -901,12 +902,15 @@ def create_app(
                 status_code=400,
                 detail="wallet private_key_file must be changed through config or environment",
             )
+        if unknown := payload.keys() - {"execute", "recipient"}:
+            raise HTTPException(
+                status_code=400, detail=f"unknown wallet settings: {', '.join(sorted(unknown))}"
+            )
         current = current_config()
-        wallet_update = current.wallet.model_dump()
-        for key in ("execute", "recipient"):
-            if key in payload:
-                wallet_update[key] = payload[key]
-        new_wallet = WalletConfig.model_validate(wallet_update)
+        try:
+            new_wallet = WalletConfig.model_validate(current.wallet.model_dump() | payload)
+        except ValidationError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
         new_config = validated_update(current, wallet=new_wallet)
         await persist_config(new_config)
         return wallet_payload()

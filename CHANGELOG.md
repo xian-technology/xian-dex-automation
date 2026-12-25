@@ -13,6 +13,9 @@ Earlier releases are on [GitHub](https://github.com/xian-technology/xian-dex-aut
 
 ### Changed
 
+- A setting with an unknown name is refused. A misspelled `min_price` was ignored
+  and the rule traded without its price limit.
+- A missing or invalid configuration file is reported in one line.
 - A swap gets 10 chi more than its simulated cost. One that fails in the
   simulation is no longer signed.
 

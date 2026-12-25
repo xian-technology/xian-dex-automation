@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Literal, Self
 
 import yaml
-from pydantic import BaseModel, Field, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from xian_runtime_types.decimal import CONTEXT, canonical_fixed
 
 # The smallest amount a contract can represent.
@@ -27,19 +27,28 @@ def exact_amount(value: object) -> Decimal:
     return Decimal(canonical_fixed(value))
 
 
-class NetworkConfig(BaseModel):
-    rpc_url: str = "http://127.0.0.1:26657"
+class Settings(BaseModel):
+    """Refuses unknown names: a misspelled limit would otherwise not apply.
+
+    Errors leave the value out, which may be a key pasted into the wrong place.
+    """
+
+    model_config = ConfigDict(extra="forbid", hide_input_in_errors=True)
+
+
+class NetworkConfig(Settings):
+    rpc_url: str = Field(default="http://127.0.0.1:26657", pattern=r"^https?://.")
     chain_id: str | None = None
     watcher_mode: Literal["auto", "poll", "websocket"] = "auto"
     poll_interval_seconds: float = Field(default=1.0, gt=0)
 
 
-class DexConfig(BaseModel):
+class DexConfig(Settings):
     router_contract: str = "con_dex"
     pairs_contract: str = "con_pairs"
 
 
-class WalletConfig(BaseModel):
+class WalletConfig(Settings):
     active_backup_file: Path | None = None
     backup_password_env: str = "XIAN_DEX_AUTOMATION_BACKUP_PASSWORD"
     private_key_env: str = "XIAN_DEX_AUTOMATION_PRIVATE_KEY"
@@ -49,7 +58,7 @@ class WalletConfig(BaseModel):
     recipient: str | None = None
 
 
-class StrategyVaultConfig(BaseModel):
+class StrategyVaultConfig(Settings):
     contract: str = Field(pattern=r"^con_[A-Za-z0-9_]+$")
     keeper_address: str = Field(pattern=r"^[0-9a-fA-F]{64}$")
     pair_id: int = Field(gt=0)
@@ -75,7 +84,7 @@ class StrategyVaultConfig(BaseModel):
         return self
 
 
-class CustodyConfig(BaseModel):
+class CustodyConfig(Settings):
     mode: Literal["direct_wallet", "strategy_vault"] = "direct_wallet"
     strategy_vault: StrategyVaultConfig | None = None
 
@@ -88,7 +97,7 @@ class CustodyConfig(BaseModel):
         return self
 
 
-class PriceMoveTriggerConfig(BaseModel):
+class PriceMoveTriggerConfig(Settings):
     type: Literal["price_move"] = "price_move"
     pair_id: int = Field(gt=0)
     direction: Literal["up", "down", "either"] = "either"
@@ -96,7 +105,7 @@ class PriceMoveTriggerConfig(BaseModel):
     cooldown_seconds: int = Field(default=300, ge=0)
 
 
-class SwapExactInActionConfig(BaseModel):
+class SwapExactInActionConfig(Settings):
     type: Literal["swap_exact_in"] = "swap_exact_in"
     src: str
     amount_in: Decimal = Field(gt=0)
@@ -120,14 +129,14 @@ class SwapExactInActionConfig(BaseModel):
         return minimum.quantize(CONTRACT_UNIT, rounding=ROUND_CEILING, context=CONTEXT)
 
 
-class RuleConfig(BaseModel):
+class RuleConfig(Settings):
     id: str
     enabled: bool = True
     trigger: PriceMoveTriggerConfig
     action: SwapExactInActionConfig
 
 
-class AutomationConfig(BaseModel):
+class AutomationConfig(Settings):
     network: NetworkConfig = Field(default_factory=NetworkConfig)
     dex: DexConfig = Field(default_factory=DexConfig)
     wallet: WalletConfig = Field(default_factory=WalletConfig)

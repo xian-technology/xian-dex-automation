@@ -5,7 +5,9 @@ import asyncio
 import sys
 from ipaddress import ip_address
 
-from .config import load_config
+from yaml import YAMLError
+
+from .config import AutomationConfig, load_config
 from .logging_setup import configure_logging
 from .service import ADMIN_TOKEN_ENV, configured_admin_token, create_app
 from .storage import AutomationStore
@@ -54,8 +56,7 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-async def run_worker(config_path: str) -> None:
-    config = load_config(config_path)
+async def run_worker(config: AutomationConfig) -> None:
     store = AutomationStore(config.database_path)
     worker = AutomationWorker(config, store)
     from .configuration import ConfigurationManager
@@ -69,8 +70,12 @@ def main(argv: list[str] | None = None) -> None:
     parser = build_parser()
     args = parser.parse_args(argv, namespace=argparse.Namespace(config="config.yaml"))
 
-    if args.command == "validate-config":
+    try:
         config = load_config(args.config)
+    except (OSError, ValueError, YAMLError) as exc:
+        parser.error(f"cannot use the configuration {args.config}: {exc}")
+
+    if args.command == "validate-config":
         print(
             f"ok: {len(config.rules)} rule(s), "
             f"execute={config.wallet.execute}, db={config.database_path}"
@@ -79,7 +84,7 @@ def main(argv: list[str] | None = None) -> None:
 
     if args.command == "run-worker":
         configure_logging(args.log_level)
-        asyncio.run(run_worker(args.config))
+        asyncio.run(run_worker(config))
         return
 
     if args.command == "serve":
@@ -96,7 +101,6 @@ def main(argv: list[str] | None = None) -> None:
                 "will be usable until an admin token is configured",
                 file=sys.stderr,
             )
-        config = load_config(args.config)
         app = create_app(
             config,
             start_worker=args.with_worker,

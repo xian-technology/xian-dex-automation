@@ -447,3 +447,33 @@ def test_replacing_the_wallet_keeps_the_key_that_still_owns_funds(tmp_path, rout
     kept = [path for path in tmp_path.glob("wallet.key.*") if path.read_text() == first]
     assert len(kept) == 1
     assert {path.stat().st_mode & 0o777 for path in tmp_path.glob("wallet.key*")} == {0o600}
+
+
+@pytest.mark.parametrize("change", [{"execute": "perhaps"}, {"recipient": 5}, {"recipent": "abc"}])
+def test_wallet_patch_names_what_it_cannot_use(tmp_path, change) -> None:
+    client, config_path = make_client(tmp_path)
+    before = config_path.read_text(encoding="utf-8")
+
+    response = client.patch("/wallet", headers=admin_headers(), json=change)
+
+    assert response.status_code == 400
+    assert next(iter(change)) in response.json()["detail"]
+    assert config_path.read_text(encoding="utf-8") == before
+
+
+def test_a_rule_with_a_misspelled_limit_is_refused(tmp_path) -> None:
+    client, config_path = make_client(tmp_path)
+    rule = {
+        "id": "r1",
+        "trigger": {"pair_id": 1, "threshold_bps": 100},
+        "action": {"src": "currency", "amount_in": "1", "min_prise": "0.95"},
+    }
+    response = client.put("/rules/r1", json=rule, headers=admin_headers())
+    assert response.status_code == 422
+    assert load_config(config_path).rules == []
+
+
+def test_a_token_with_other_letters_is_an_ordinary_wrong_token(tmp_path) -> None:
+    client, _config_path = make_client(tmp_path)
+    wrong = client.get("/rules", headers={"authorization": "Bearer schl\u00fcssel".encode()})
+    assert wrong.status_code == 401

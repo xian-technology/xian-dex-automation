@@ -5,6 +5,7 @@ from decimal import Decimal
 from pathlib import Path
 
 import pytest
+import yaml
 from pydantic import ValidationError
 
 from xian_dex_automation.config import (
@@ -224,3 +225,50 @@ def test_a_failed_write_keeps_the_previous_file_and_leaves_no_copy(tmp_path, mon
         write_private_file(target, "second\n")
     assert target.read_text() == "first\n"
     assert list(target.parent.iterdir()) == [target]
+
+
+TYPOS = {
+    "min_prise: '0.95'": "rules.0.action.min_prise",
+    "cooldown: 300": "rules.0.trigger.cooldown",
+    "disabled: true": "rules.0.disabled",
+    "privat_key: 5eed": "wallet.privat_key",
+    "recipent: abc": "wallet.recipent",
+    "rule: []": "rule",
+}
+
+
+@pytest.mark.parametrize("typo", TYPOS)
+def test_a_misspelled_setting_is_refused_instead_of_ignored(tmp_path, typo):
+    name, value = typo.split(": ")
+    config = {
+        "wallet": {},
+        "rules": [
+            {
+                "id": "r1",
+                "trigger": {"pair_id": 1, "threshold_bps": 100},
+                "action": {"src": "currency", "amount_in": 1, "min_price": "0.9"},
+            }
+        ],
+    }
+    target = config
+    *path, _ = TYPOS[typo].split(".")
+    for part in path:
+        target = target[int(part) if part.isdigit() else part]
+    target[name] = value
+    path = tmp_path / "config.yaml"
+    path.write_text(yaml.safe_dump(config), encoding="utf-8")
+
+    with pytest.raises(ValidationError) as refused:
+        load_config(path)
+
+    assert TYPOS[typo] in str(refused.value)
+    # The value may be a key pasted into the wrong place.
+    assert "5eed" not in str(refused.value)
+
+
+@pytest.mark.parametrize("url", ["", "127.0.0.1:26657", "ws://127.0.0.1:26657"])
+def test_the_node_address_must_be_a_url(tmp_path, url):
+    path = tmp_path / "config.yaml"
+    path.write_text(yaml.safe_dump({"network": {"rpc_url": url}}), encoding="utf-8")
+    with pytest.raises(ValidationError, match="network.rpc_url"):
+        load_config(path)

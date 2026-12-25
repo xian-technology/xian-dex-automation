@@ -49,3 +49,30 @@ def test_non_loopback_serve_host_accepts_admin_token(monkeypatch) -> None:
     monkeypatch.setenv(ADMIN_TOKEN_ENV, "test-token")
 
     validate_serve_host("0.0.0.0")
+
+
+@pytest.mark.parametrize("command", ["validate-config", "run-worker", "serve"])
+@pytest.mark.parametrize(
+    ("text", "reason"),
+    [
+        (None, "No such file"),
+        ("rules: [", "expected"),
+        ("- rules", "dictionary"),
+        ("rules: null", "rules"),
+        ("network: {rpc_url: ''}", "network.rpc_url"),
+    ],
+)
+def test_an_unusable_config_file_is_named_without_a_traceback(
+    tmp_path, capsys, command, text, reason
+):
+    config = tmp_path / "broken.yaml"
+    if text is not None:
+        config.write_text(text, encoding="utf-8")
+
+    with pytest.raises(SystemExit) as stopped:
+        main(["--config", str(config), command])
+
+    assert stopped.value.code == 2
+    message = capsys.readouterr().err
+    assert str(config) in message
+    assert reason in message
