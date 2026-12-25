@@ -185,14 +185,13 @@ They leave the rule's baseline and cooldown unchanged.
 
 - `src/xian_dex_automation/` — the service
   - `cli.py` — the commands `validate-config`, `serve` and `run-worker`
-  - `service.py` — API and admin endpoints
+  - `service.py` — API, admin endpoints and the admin page
   - `worker.py`, `rules.py` — event loop, triggers and actions
   - `dex.py` — DEX reads, quotes and swap preparation
   - `execution.py`, `submission.py` — recovery and broadcasting
   - `storage.py` — SQLite state: rules, runs, baselines and wallet metadata
   - `config.py`, `configuration.py`, `credentials.py` — settings, live changes and signer
     selection
-- `web/` — the admin page
 - `contracts/` — source and deployment notes of the strategy vault
 - `scripts/` — vault bootstrap for a localnet (dry run by default) and the recovery test
 - `state/` — local SQLite state
