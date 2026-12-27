@@ -43,7 +43,16 @@ async def _reconcile(store, pending, transport, allow_broadcast):
                 return _finish_receipt(store, pending, receipt)
             return store.release_consumed_execution(pending.run_id)
     if not allow_broadcast:
-        return pending.result()
+        if pending.broadcast_attempted:
+            return pending.result()
+        # The attempt is recorded before anything is sent, so nobody has this
+        # swap. Waiting for it would hold a disabled service, and its start.
+        return store.finish_execution(
+            pending.run_id,
+            success=False,
+            error="execution was disabled before sending",
+            now=datetime.now(UTC),
+        )
 
     # Persist before touching the network, even if this process dies on the
     # next instruction. Future rejections cannot disprove an earlier broadcast.

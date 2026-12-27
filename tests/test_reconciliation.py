@@ -103,12 +103,22 @@ def test_dry_run_mode_reconciles_but_does_not_broadcast(tmp_path, monkeypatch):
     store = AutomationStore(tmp_path / "state.sqlite3")
     pending = begin(store)
     network = Network()
+    store.mark_broadcast_attempted(pending.run_id)
     assert recover(store, monkeypatch, network, allow_broadcast=False)["status"] == "pending"
     assert not network.broadcasts
-    store.mark_broadcast_attempted(pending.run_id)
     network.receipt = receipt(pending.prepared)
     assert recover(store, monkeypatch, network, allow_broadcast=False)["status"] == "submitted"
     assert not network.broadcasts
+
+
+def test_a_swap_that_was_never_sent_ends_when_execution_is_disabled(tmp_path, monkeypatch):
+    store = AutomationStore(tmp_path / "state.sqlite3")
+    begin(store)
+    network = Network()
+    assert recover(store, monkeypatch, network, allow_broadcast=False)["status"] == "failed"
+    assert not network.broadcasts
+    assert store.pending_execution() is None
+    assert store.list_runs()[0]["details"]["error"] == "execution was disabled before sending"
 
 
 def test_completion_failure_retries_receipt_without_rebroadcast(tmp_path, monkeypatch):

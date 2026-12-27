@@ -19,7 +19,8 @@ hash on its original RPC and chain. When execution is enabled, it may rebroadcas
 the same signed bytes, nonce, and deadline. It never signs a replacement for an
 unresolved transaction. Recovery works even if the rule was removed or the
 signing key is unavailable. With `wallet.execute: false`, recovery only reads
-receipts and committed nonce state and does not broadcast.
+receipts and committed nonce state and does not broadcast. A swap that was signed
+but never sent ends as failed then.
 A full node transaction pool keeps the swap pending so recovery can retry the
 same signed bytes when the node has capacity.
 

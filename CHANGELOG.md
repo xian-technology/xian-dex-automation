@@ -26,3 +26,5 @@ Earlier releases are on [GitHub](https://github.com/xian-technology/xian-dex-aut
 - A swap to an address that nobody can use is refused.
 - The vault setup script reads the chi price again.
 - The web page names the field of a rule that was refused, and why.
+- After a crash between signing and sending a swap, the service did not start
+  with execution turned off. The swap now ends as failed.
