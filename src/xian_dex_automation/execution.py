@@ -33,42 +33,43 @@ async def reconcile_execution(
 
 async def _reconcile(store, pending, transport, allow_broadcast):
     if pending.broadcast_attempted:
-        receipt = await _lookup_receipt(transport)
-        if receipt is not None:
-            return _finish_receipt(store, pending, receipt)
-        if await transport.nonce_consumed():
-            # The block can commit between the first receipt read and the nonce read.
-            receipt = await _lookup_receipt(transport)
-            if receipt is not None:
-                return _finish_receipt(store, pending, receipt)
-            return store.release_consumed_execution(pending.run_id)
+        settled = await _settle_attempt(store, pending, transport)
+        if settled is not None:
+            return settled
     if not allow_broadcast:
         if pending.broadcast_attempted:
             return pending.result()
         # The attempt is recorded before anything is sent, so nobody has this
         # swap. Waiting for it would hold a disabled service, and its start.
-        return store.finish_execution(
-            pending.run_id,
-            success=False,
-            error="execution was disabled before sending",
-            now=datetime.now(UTC),
-        )
+        return _finish_unsent(store, pending, "execution was disabled before sending")
 
     # Persist before touching the network, even if this process dies on the
     # next instruction. Future rejections cannot disprove an earlier broadcast.
     store.mark_broadcast_attempted(pending.run_id)
     rejection = await transport.broadcast()
     if rejection is not None and not pending.broadcast_attempted:
-        return store.finish_execution(
-            pending.run_id,
-            success=False,
-            error=rejection,
-            now=datetime.now(UTC),
-        )
+        return _finish_unsent(store, pending, rejection)
     receipt = await transport.lookup()
     if receipt is not None:
         return _finish_receipt(store, pending, receipt)
     return pending.result()
+
+
+async def _settle_attempt(store, pending, transport):
+    receipt = await _lookup_receipt(transport)
+    if receipt is not None:
+        return _finish_receipt(store, pending, receipt)
+    if not await transport.nonce_consumed():
+        return None
+    # The block can commit between the first receipt read and the nonce read.
+    receipt = await _lookup_receipt(transport)
+    if receipt is not None:
+        return _finish_receipt(store, pending, receipt)
+    return store.release_consumed_execution(pending.run_id)
+
+
+def _finish_unsent(store: AutomationStore, pending: PendingExecution, error: str):
+    return store.finish_execution(pending.run_id, success=False, error=error, now=datetime.now(UTC))
 
 
 def _finish_receipt(store: AutomationStore, pending: PendingExecution, receipt):
