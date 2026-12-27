@@ -99,18 +99,24 @@ def _owner_key(founder_path: Path | None, explicit: str | None) -> str:
     return founder
 
 
-def _require_registered_keeper(client, keeper) -> None:
+def _require_usable_keeper(client, keeper) -> None:
+    """Refuse to fund a keeper that cannot spend on a strict network."""
     from xian_py.hybrid import HybridWallet, committed_policy_version
 
     policy = client.get_state("_accounts", "policy")
     if policy is None or committed_policy_version(policy) == 1:
         return
-    if not isinstance(keeper, HybridWallet):
-        raise BootstrapError("the strict chain requires a registered hybrid keeper before funding")
     record = client.get_state("_accounts", "records", keeper.public_key)
-    if record != keeper.public_record:
-        raise BootstrapError("the strict chain requires a registered hybrid keeper before funding")
-    keeper.with_committed_policy(policy, record)
+    if isinstance(keeper, HybridWallet):
+        try:
+            if keeper.with_committed_policy(policy, record).opens or record is not None:
+                return
+        except ValueError:
+            pass  # other keys than the network has, or none that it can check
+    raise BootstrapError(
+        "the keeper cannot spend on this strict network; pass the active backup of a new "
+        "account, or of one whose keys the network knows"
+    )
 
 
 def _is_active_backup(path: Path) -> bool:
@@ -502,7 +508,7 @@ def main(argv: list[str] | None = None) -> int:
         chain_id=chain_id,
         wallet=owner_wallet,
     ) as owner_client:
-        _require_registered_keeper(owner_client, keeper_wallet)
+        _require_usable_keeper(owner_client, keeper_wallet)
         existing_source = owner_client.get_contract_source(args.contract_name)
         deployed_now = existing_source is None
         if existing_source is None:

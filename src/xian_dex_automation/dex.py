@@ -393,6 +393,9 @@ class DexClient:
             self.wallet_address,
             session=self.client.session,
         )
+        wallet = self.client.wallet
+        if hasattr(wallet, "for_network"):
+            wallet = await wallet.for_network(chain_id, self.client.get_state)
         transaction = tr.prepare_transaction(
             tr.create_tx(
                 {
@@ -404,7 +407,7 @@ class DexClient:
                     "nonce": nonce,
                     "chi_supplied": swap_chi_to_supply(estimate["estimated"]),
                 },
-                self.client.wallet,
+                wallet,
             )
         )
         return PreparedSwap(self.client.node_url, chain_id, transaction)

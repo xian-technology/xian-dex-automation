@@ -342,22 +342,30 @@ def test_keeper_backup_preserves_address_and_empty_file_is_not_replaced(tmp_path
     assert path.read_text() == ""
 
 
-def test_strict_network_requires_registered_keeper_before_funding():
+def test_a_strict_network_funds_only_a_keeper_that_can_spend():
     from unittest.mock import Mock
 
-    from xian_py.account_master import MasterAccountTransitionDraft
-    from xian_py.hybrid import HybridWallet
+    from xian_py.account import AccountWallet
+    from xian_py.hybrid import AccountTransitionDraft, HybridWallet
     from xian_py.wallet import Wallet
 
-    policy = {"version": 2, "transition_chi": 1000}
-    keeper = HybridWallet(MasterAccountTransitionDraft.create("local-test").active)
-    client = Mock()
-    client.get_state.side_effect = [policy, policy, None, policy, keeper.public_record]
-    with pytest.raises(bootstrap.BootstrapError, match="registered hybrid keeper"):
-        bootstrap._require_registered_keeper(client, Wallet())
-    with pytest.raises(bootstrap.BootstrapError, match="registered hybrid keeper"):
-        bootstrap._require_registered_keeper(client, keeper)
-    bootstrap._require_registered_keeper(client, keeper)
+    def check(keeper, record, version=2):
+        client = Mock()
+        policy = {"version": version, "transition_chi": 1000}
+        policy |= {"enrollment_open": True} if version == 1 else {}
+        client.get_state.side_effect = lambda _, name, *key: policy if name == "policy" else record
+        bootstrap._require_usable_keeper(client, keeper)
+
+    keeper, other = (AccountWallet.generate().on_chain("local-test") for _ in range(2))
+    check(keeper, None)  # a new account opens with its first transaction
+    check(keeper, keeper.public_record)
+    old = Wallet()
+    enrolled = HybridWallet(AccountTransitionDraft("local-test", old.public_key, 0).active)
+    check(enrolled, enrolled.public_record)
+    check(old, None, version=1)
+    for unusable, record in ((old, None), (keeper, other.public_record), (enrolled, None)):
+        with pytest.raises(bootstrap.BootstrapError, match="cannot spend"):
+            check(unusable, record)
 
 
 @pytest.mark.parametrize(

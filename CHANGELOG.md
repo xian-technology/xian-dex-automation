@@ -8,6 +8,9 @@ Earlier releases are on [GitHub](https://github.com/xian-technology/xian-dex-aut
 
 ### Added
 
+- The keeper can be a new account on a network that takes only post-quantum
+  accounts. It needs only a balance: its first swap carries the keys. The vault
+  setup script no longer asks for a registered keeper.
 - `min_price` sets an absolute lower limit for a rule. Below it the rule skips
   and stays active.
 
