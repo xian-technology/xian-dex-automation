@@ -37,21 +37,30 @@ async def _reconcile(store, pending, transport, allow_broadcast):
         if settled is not None:
             return settled
     if not allow_broadcast:
-        if pending.broadcast_attempted:
-            return pending.result()
-        # The attempt is recorded before anything is sent, so nobody has this
-        # swap. Waiting for it would hold a disabled service, and its start.
-        return _finish_unsent(store, pending, "execution was disabled before sending")
+        return await _release_disabled(store, pending, transport)
 
     # Persist before touching the network, even if this process dies on the
     # next instruction. Future rejections cannot disprove an earlier broadcast.
     store.mark_broadcast_attempted(pending.run_id)
     rejection = await transport.broadcast()
     if rejection is not None and not pending.broadcast_attempted:
-        return _finish_unsent(store, pending, rejection)
+        return _finish_failed(store, pending, rejection)
     receipt = await transport.lookup()
     if receipt is not None:
         return _finish_receipt(store, pending, receipt)
+    return pending.result()
+
+
+async def _release_disabled(store, pending, transport):
+    """End a swap that nobody will send again, once it can't run any more.
+
+    Waiting for it would hold the settings and the start of a disabled service.
+    """
+    if not pending.broadcast_attempted:
+        # The attempt is recorded before anything is sent, so nobody has it.
+        return _finish_failed(store, pending, "execution was disabled before sending")
+    if await transport.expired_unused():
+        return _finish_failed(store, pending, "the deadline passed before the swap was executed")
     return pending.result()
 
 
@@ -68,7 +77,7 @@ async def _settle_attempt(store, pending, transport):
     return store.release_consumed_execution(pending.run_id)
 
 
-def _finish_unsent(store: AutomationStore, pending: PendingExecution, error: str):
+def _finish_failed(store: AutomationStore, pending: PendingExecution, error: str):
     return store.finish_execution(pending.run_id, success=False, error=error, now=datetime.now(UTC))
 
 

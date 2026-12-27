@@ -19,8 +19,11 @@ hash on its original RPC and chain. When execution is enabled, it may rebroadcas
 the same signed bytes, nonce, and deadline. It never signs a replacement for an
 unresolved transaction. Recovery works even if the rule was removed or the
 signing key is unavailable. With `wallet.execute: false`, recovery only reads
-receipts and committed nonce state and does not broadcast. A swap that was signed
-but never sent ends as failed then.
+receipts, the block time and committed nonce state and does not broadcast. A swap
+that was signed but never sent ends as failed then. One that may have been sent ends
+as failed once a block is past its deadline and the nonce, read at that block or
+later, is unused: no block can run the swap any more. With nodes at different heights
+behind one RPC address, this can take a few polls longer.
 A full node transaction pool keeps the swap pending so recovery can retry the
 same signed bytes when the node has capacity.
 
@@ -53,7 +56,7 @@ execution is enabled.
 If recovery cannot establish an outcome, restore access to the original RPC and
 its transaction history. Do not delete the journal or reset the database to
 resume trading: the original transaction may already have executed. A pruned
-receipt can leave the affected rule held; expiry alone
+receipt can leave the affected rule held; expiry alone, without the unused nonce,
 does not prove it never executed. Pre-upgrade submissions without a journal
 cannot be recovered automatically.
 
@@ -69,8 +72,9 @@ The pause covers this automation database and its dedicated signer. It does not
 lock the DEX, other wallets, or other independent automation accounts. A confirmed
 failed transaction releases the queue, allowing a follow-up evaluation. If no
 node can establish either the receipt or nonce consumption, the shared queue can
-remain paused. A consumed nonce with a missing receipt holds only its rule. There
-is no timeout-based assumption of failure or unsafe force-clear operation.
+remain paused. A consumed nonce with a missing receipt holds only its rule. No swap
+counts as failed only because time has passed, and there is no unsafe force-clear
+operation.
 
 ## Live Configuration Changes
 
@@ -91,9 +95,10 @@ does not prove the change was cancelled: read `/config.yaml` and `/health` again
 For an unavailable original RPC, submit the desired configuration with a healthy
 replacement RPC on the **same chain**. Drain recovery can look up/rebroadcast the
 saved transaction there, checking its original chain and hash. It falls back to
-the original RPC if needed. A request to disable execution only reads receipts and committed nonce state
-during the drain. An explicit chain change finishes recovery on the original
-chain before applying the new settings.
+the original RPC if needed. A request to disable execution only reads during the
+drain. A swap that may have been sent holds the request until it is settled or its
+deadline has passed, normally at most `deadline_seconds`. An explicit chain change
+finishes recovery on the original chain before applying the new settings.
 
 Changing RPC, chain, or DEX contracts resets event cursors and price baselines;
 changing a rule's pair resets that rule's baseline. Cooldown timestamps are kept.

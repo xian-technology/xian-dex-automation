@@ -2,6 +2,7 @@
 
 import json
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from typing import Any
 
 from xian_py import XianAsync
@@ -18,9 +19,16 @@ class PreparedSwap:
     transaction: PreparedTransaction
 
     def __post_init__(self):
-        payload = json.loads(self.transaction.json_bytes)["payload"]
-        if payload["chain_id"] != self.chain_id:
+        if self.payload["chain_id"] != self.chain_id:
             raise ValueError("persisted transaction chain ID mismatch")
+
+    @property
+    def payload(self) -> dict[str, Any]:
+        return json.loads(self.transaction.json_bytes)["payload"]
+
+    @property
+    def deadline(self) -> datetime:
+        return datetime(*self.payload["kwargs"]["deadline"]["__time__"], tzinfo=UTC)
 
 
 @dataclass(frozen=True)
@@ -64,15 +72,36 @@ class SwapTransport:
             raise ValueError("RPC chain does not match the persisted transaction chain")
 
     async def nonce_consumed(self) -> bool:
+        used, _height = await self._read_nonce()
+        return used
+
+    async def expired_unused(self) -> bool:
+        """Return whether no block has run this swap or can still run it.
+
+        Every block after one past the deadline refuses the swap. The unused nonce
+        proves that no earlier block ran it, but only when it is read at that block
+        or later: behind a load balancer, a node that lags would not know the swap.
+        """
         await self._check_chain()
-        payload = json.loads(self.prepared.transaction.json_bytes)["payload"]
-        # Persisted swaps are reconciled against committed state on the original chain.
-        nonce = await self.client.get_state("__n", payload["sender"], "")
-        if nonce is None:
+        status = await self.client.get_node_status()
+        block_time = parse_node_time(status.latest_block_time_iso)
+        if status.latest_block_height is None or block_time is None:
             return False
-        if type(nonce) is not int or nonce < 0:
-            raise ValueError("invalid committed nonce")
-        return nonce >= payload["nonce"]
+        if block_time < self.prepared.deadline:
+            return False
+        used, height = await self._read_nonce()
+        return not used and height >= status.latest_block_height
+
+    async def _read_nonce(self) -> tuple[bool, int]:
+        """Return whether the committed state used the saved nonce, and its height."""
+        await self._check_chain()
+        payload = self.prepared.payload
+        data = await tr.abci_query_async(
+            self.prepared.rpc_url, f"/get/__n.{payload['sender']}:", session=self.client.session
+        )
+        response = data["result"]["response"]
+        nonce = _committed_nonce(response)
+        return nonce is not None and nonce >= payload["nonce"], int(response["height"])
 
     async def broadcast(self) -> str | None:
         await self._check_chain()
@@ -119,3 +148,24 @@ def _admission_code(result: dict) -> int:
     if type(code) is not int or not 0 <= code < 2**32:
         raise ValueError("CheckTx result is missing a valid status code")
     return code
+
+
+def _committed_nonce(response: dict) -> int | None:
+    if response["value"] in (None, "AA=="):
+        return None
+    text = tr.decode_str(response["value"])
+    if response["info"] != "int" or not text.isdecimal() or str(int(text)) != text:
+        raise ValueError("invalid committed nonce")
+    return int(text)
+
+
+def parse_node_time(value: str | None) -> datetime | None:
+    if not value:
+        return None
+    try:
+        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if parsed.tzinfo is None:
+        return parsed.replace(tzinfo=UTC)
+    return parsed.astimezone(UTC)

@@ -16,7 +16,7 @@ from xian_runtime_types.decimal import ContractingDecimal, canonical_fixed
 
 from .config import AutomationConfig, SwapExactInActionConfig
 from .credentials import credential_source
-from .submission import PreparedSwap
+from .submission import PreparedSwap, parse_node_time
 
 DEADLINE_SAFETY_MARGIN_SECONDS = 5
 # Chi added to a swap's simulated cost. Swaps that land first change the
@@ -140,18 +140,6 @@ def minimum_output(quote: Decimal, max_slippage_bps: int) -> Decimal:
     # Truncate the permitted loss so the minimum rounds up on the VM's decimal grid.
     loss = with_basis_points(quote, max_slippage_bps)
     return CONTRACTING_CONTEXT.subtract(quote, loss)
-
-
-def _parse_node_time(value: str | None) -> datetime | None:
-    if not value:
-        return None
-    try:
-        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
-    except ValueError:
-        return None
-    if parsed.tzinfo is None:
-        return parsed.replace(tzinfo=UTC)
-    return parsed.astimezone(UTC)
 
 
 def xian_deadline(
@@ -307,7 +295,7 @@ class DexClient:
         base_time: datetime | None = None
         try:
             status = await self.client.get_node_status()
-            base_time = _parse_node_time(getattr(status, "latest_block_time_iso", None))
+            base_time = parse_node_time(getattr(status, "latest_block_time_iso", None))
         except Exception as exc:
             logger.debug(
                 "unable to read latest block time; using wall-clock deadline base: %s",

@@ -15,6 +15,7 @@ class Network:
         self.rejection = None
         self.on_broadcast = None
         self.nonce_consumed = False
+        self.expired_unused = False
 
     def transport(self, prepared):
         network = self
@@ -31,6 +32,9 @@ class Network:
 
             async def nonce_consumed(self):
                 return network.nonce_consumed
+
+            async def expired_unused(self):
+                return network.expired_unused
 
             async def broadcast(self):
                 network.broadcasts.append(prepared.transaction.json_bytes)

@@ -7,23 +7,27 @@ from unittest.mock import AsyncMock
 import pytest
 from test_execution_journal import begin
 from test_reconciliation import Network, recover
-from test_submission_recovery import receipt, transport
+from test_submission_recovery import nonce_answer, receipt, transport
 from test_worker import FakeDex, make_worker
 
 from xian_dex_automation.storage import AutomationStore
 from xian_dex_automation.worker import AutomationWorker
 
+QUERY = "xian_dex_automation.submission.tr.abci_query_async"
+
 
 @pytest.mark.parametrize("nonce,consumed", [(None, False), (0, True), (1, True)])
-def test_consumed_nonce_reads_committed_state_for_saved_signer(nonce, consumed):
+def test_consumed_nonce_reads_committed_state_for_saved_signer(monkeypatch, nonce, consumed):
     t = transport()
-    t.client.get_state = AsyncMock(return_value=nonce)
+    query = AsyncMock(return_value=nonce_answer(nonce))
+    monkeypatch.setattr(QUERY, query)
     assert asyncio.run(t.nonce_consumed()) is consumed
     payload = json.loads(t.prepared.transaction.json_bytes)["payload"]
-    t.client.get_state.assert_awaited_once_with("__n", payload["sender"], "")
+    query.assert_awaited_once()
+    assert query.await_args.args == (t.prepared.rpc_url, f"/get/__n.{payload['sender']}:")
 
 
-def test_next_nonce_is_not_committed_nonce():
+def test_next_nonce_is_not_committed_nonce(monkeypatch):
     from xian_py.transaction import create_tx, prepare_transaction
     from xian_py.wallet import Wallet
 
@@ -33,25 +37,26 @@ def test_next_nonce_is_not_committed_nonce():
     t.prepared = replace(
         t.prepared, transaction=prepare_transaction(create_tx(payload, Wallet("1" * 64)))
     )
-    t.client.get_state = AsyncMock(return_value=0)
+    monkeypatch.setattr(QUERY, AsyncMock(return_value=nonce_answer(0)))
     assert asyncio.run(t.nonce_consumed()) is False
 
 
-@pytest.mark.parametrize("nonce", [True, "0", -1, 0.5])
-def test_invalid_committed_nonce_is_not_evidence(nonce):
+@pytest.mark.parametrize("nonce", [True, "07", -1, 0.5])
+def test_invalid_committed_nonce_is_not_evidence(monkeypatch, nonce):
     t = transport()
-    t.client.get_state = AsyncMock(return_value=nonce)
+    monkeypatch.setattr(QUERY, AsyncMock(return_value=nonce_answer(nonce)))
     with pytest.raises(ValueError, match="nonce"):
         asyncio.run(t.nonce_consumed())
 
 
-def test_wrong_chain_cannot_release_queue():
+def test_wrong_chain_cannot_release_queue(monkeypatch):
     t = transport()
     t.client.get_chain_id.return_value = "wrong-chain"
-    t.client.get_state = AsyncMock(return_value=100)
+    query = AsyncMock(return_value=nonce_answer(100))
+    monkeypatch.setattr(QUERY, query)
     with pytest.raises(ValueError, match="chain"):
         asyncio.run(t.nonce_consumed())
-    t.client.get_state.assert_not_awaited()
+    query.assert_not_awaited()
 
 
 @pytest.mark.parametrize("allow_broadcast", [True, False])

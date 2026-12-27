@@ -1,4 +1,5 @@
 import asyncio
+from base64 import b64encode
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
@@ -30,6 +31,14 @@ def transport():
         session=object(),
     )
     return result
+
+
+def nonce_answer(nonce, *, height=1):
+    """The node's answer to a query of the committed nonce, None if there is none."""
+    value = None if nonce is None else b64encode(str(nonce).encode()).decode()
+    info = None if nonce is None else "int"
+    response = {"code": 0, "value": value, "info": info, "height": str(height)}
+    return {"result": {"response": response}}
 
 
 def test_broadcast_sends_exact_persisted_transaction(monkeypatch):

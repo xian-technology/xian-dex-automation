@@ -28,3 +28,6 @@ Earlier releases are on [GitHub](https://github.com/xian-technology/xian-dex-aut
 - The web page names the field of a rule that was refused, and why.
 - After a crash between signing and sending a swap, the service did not start
   with execution turned off. The swap now ends as failed.
+- With execution turned off, a swap whose answer was lost no longer blocks the
+  start and changes of the settings without end. It ends as failed once its
+  deadline has passed on the chain without a use of its nonce.
