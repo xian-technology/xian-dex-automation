@@ -6,6 +6,8 @@ Earlier releases are on [GitHub](https://github.com/xian-technology/xian-dex-aut
 
 ## Unreleased
 
+## 0.2.0 - 2026-12-28
+
 ### Added
 
 - The keeper can be a new account on a network that takes only post-quantum
