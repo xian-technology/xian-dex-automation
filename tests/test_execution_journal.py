@@ -108,9 +108,25 @@ def test_journal_from_an_earlier_release_keeps_its_pending_swap(tmp_path):
     store = AutomationStore(tmp_path / "state.sqlite3")
     pending = begin(store)
     with store.connect() as connection:
-        connection.execute(
-            "ALTER TABLE pending_execution ADD COLUMN next_baseline_price text not null default '1'"
-        )
+        # The table of the releases 0.1.1 to 0.1.5, with this column in the middle.
+        connection.executescript("""
+            alter table pending_execution rename to current;
+            create table pending_execution (
+                slot integer primary key check (slot = 1),
+                run_id integer not null unique references runs(id),
+                rpc_url text not null,
+                chain_id text not null,
+                tx_json blob not null,
+                tx_hash text not null,
+                next_baseline_price text not null,
+                broadcast_attempted integer not null default 0
+                    check (broadcast_attempted in (0, 1))
+            );
+            insert into pending_execution
+                select slot, run_id, rpc_url, chain_id, tx_json, tx_hash, '1', broadcast_attempted
+                from current;
+            drop table current;
+        """)
     upgraded = AutomationStore(store.path)
     assert upgraded.pending_execution() == pending
     upgraded.finish_execution(pending.run_id, success=True, now=datetime.now(UTC))

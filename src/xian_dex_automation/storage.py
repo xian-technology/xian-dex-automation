@@ -166,7 +166,8 @@ class AutomationStore:
                         check (broadcast_attempted in (0, 1))
                 )"""
             )
-            columns = connection.execute("pragma table_info(pending_execution)")
+            # Read to the end: SQLite refuses to change a table that is still being read.
+            columns = connection.execute("pragma table_info(pending_execution)").fetchall()
             if any(column["name"] == "next_baseline_price" for column in columns):
                 connection.execute("alter table pending_execution drop column next_baseline_price")
 
