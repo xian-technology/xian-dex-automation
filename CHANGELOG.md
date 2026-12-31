@@ -8,6 +8,8 @@ Earlier releases are on [GitHub](https://github.com/xian-technology/xian-dex-aut
 
 ### Fixed
 
+- The strategy vault approves and records only the input the router
+  spends when the source token has a lower precision than the request.
 - Price triggers now include exact threshold moves even when the baseline
   price is a repeating decimal. Large price moves and long cooldowns no
   longer interrupt rule evaluation.

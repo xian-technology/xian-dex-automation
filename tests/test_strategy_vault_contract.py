@@ -63,10 +63,13 @@ def get_pair_tokens(pair: int):
 """
 
 DEX_CODE = """
+precision = Variable(default_value=30)
+
 @export
 def getAmountsOut(amountIn: decimal, src: str, path: list):
     assert src == "currency"
     assert path == [1]
+    amountIn = quantize(amountIn, precision.get(), "floor")
     return [amountIn, amountIn * 2]
 
 @export
@@ -81,6 +84,7 @@ def swapExactTokenForToken(
     assert now < deadline
     assert pair == 1
     assert src == "currency"
+    amountIn = quantize(amountIn, precision.get(), "floor")
     output = amountIn * 2
     assert output >= amountOutMin
     importlib.import_module(src).transfer_from(amountIn, ctx.this, ctx.caller)
@@ -152,6 +156,16 @@ class TestStrategyVaultContract(unittest.TestCase):
         self.assertEqual(strategy["spent_total"], 100)
         self.assertEqual(strategy["action"], "swap_exact_in")
         self.assertFalse(strategy["paused"])
+
+    def test_spend_and_approval_follow_the_quoted_source_precision(self) -> None:
+        self.client.raw_driver.set("con_dex.precision", 0)
+        with self.assertRaisesRegex(AssertionError, "INVALID_QUOTE"):
+            self.execute(amount_in=Decimal("0.99"), amount_out_min=1)
+        self.assertEqual(self.vault.get_strategy()["spent_total"], 0)
+        self.assertEqual(self.execute(amount_in=Decimal("2.99"), amount_out_min=4), 4)
+        self.assertEqual(self.currency.balance_of(address="con_strategy"), 998)
+        self.assertEqual(self.vault.get_strategy()["spent_total"], 2)
+        self.assertEqual(self.currency.approvals["con_strategy", "con_dex"], 0)
 
     def test_keeper_authority_pause_and_owner_only_withdrawal(self) -> None:
         with self.assertRaises(AssertionError):

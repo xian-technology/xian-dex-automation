@@ -221,6 +221,9 @@ def execute_swap(amount_in: decimal, amount_out_min: decimal, deadline: datetime
         path=[settings["pair"]],
     )
     assert isinstance(quote, list) and len(quote) == 2, "VAULT: INVALID_QUOTE"
+    # Approve and account for only the input the router can spend at this precision.
+    assert 0 < quote[0] <= amount_in, "VAULT: INVALID_QUOTE"
+    amount_in = quote[0]
     # Truncate the permitted loss so the minimum rounds up, as in the keeper.
     maximum_loss = quote[1] * (settings["max_slippage_bps"] / BPS)
     minimum_allowed = quote[1] - maximum_loss
