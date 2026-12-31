@@ -17,7 +17,7 @@ jobs:
 
       - name: Check the release
         id: notes
-        uses: xian-technology/xian-meta/.github/actions/check-release@62252d917dbbaecee275061d1ec4d4b1f745a5c4 # main
+        uses: xian-technology/xian-meta/.github/actions/check-release@ad0b80b8e25941ae7380df3da9752b83a325aa83 # main
         with:
           versions: pyproject.toml
 
@@ -51,7 +51,7 @@ jobs:
           sha256sum -- ./*.tar.gz > SHA256SUMS
 
       - name: Create GitHub release
-        uses: xian-technology/xian-meta/.github/actions/github-release@62252d917dbbaecee275061d1ec4d4b1f745a5c4 # main
+        uses: xian-technology/xian-meta/.github/actions/github-release@ad0b80b8e25941ae7380df3da9752b83a325aa83 # main
         with:
           name: xian-dex-automation
           notes: ${{ steps.notes.outputs.notes }}
