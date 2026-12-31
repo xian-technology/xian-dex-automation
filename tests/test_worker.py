@@ -2,13 +2,14 @@ from __future__ import annotations
 
 import asyncio
 from dataclasses import replace
-from decimal import Decimal
+from decimal import Decimal, localcontext
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
 from test_execution_journal import prepared_swap
 from test_submission_recovery import receipt
+from xian_runtime_types.decimal import CONTEXT
 
 from xian_dex_automation.config import (
     AutomationConfig,
@@ -121,6 +122,26 @@ def test_worker_records_dry_run_and_updates_cooldown_state(tmp_path) -> None:
     assert runs[0]["status"] == "dry_run"
     assert runs[0]["tx_hash"] is None
     assert runs[0]["details"]["amount_out_min"] == "9.9"
+
+
+@pytest.mark.parametrize(
+    ("direction", "reserve", "bps"), [("up", "101", 100), ("down", "99", -100)]
+)
+def test_exact_threshold_at_a_repeating_price_survives_restart(tmp_path, direction, reserve, bps):
+    worker, store, rule = make_worker(tmp_path, execute=False)
+    rule.trigger.direction = direction
+    store.save_rule_state(rule.id, RuleRuntimeState())
+    dex = FakeDex()
+    initial = replace(make_snapshot(), reserve0=Decimal(300), reserve1=Decimal(100))
+    dex.get_pair_snapshot = AsyncMock(
+        side_effect=[initial, replace(initial, reserve1=Decimal(reserve))]
+    )
+    with localcontext(CONTEXT):
+        assert asyncio.run(worker.evaluate_pair(dex, 1))[0]["reason"] == "baseline_initialized"
+        restarted = AutomationWorker(worker.config, AutomationStore(store.path))
+        result = asyncio.run(restarted.evaluate_pair(dex, 1))[0]
+    assert result["status"] == "dry_run"
+    assert Decimal(result["details"]["change_bps"]) == bps
 
 
 def test_worker_submits_swap_when_execution_is_enabled(tmp_path, network) -> None:

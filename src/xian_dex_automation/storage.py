@@ -6,13 +6,14 @@ import sqlite3
 from contextlib import ExitStack, contextmanager
 from datetime import UTC, datetime
 from decimal import Decimal
+from fractions import Fraction
 from pathlib import Path
 from typing import Any
 
 from xian_py.transaction import prepare_transaction
 
 from .config import AutomationConfig
-from .rules import RuleRuntimeState
+from .rules import RuleRuntimeState, display_decimal
 from .submission import PendingExecution, PreparedSwap
 
 
@@ -24,6 +25,18 @@ def _parse_datetime(value: str | None) -> datetime | None:
     if not value:
         return None
     return datetime.fromisoformat(value)
+
+
+def _read_baseline(price: str | None, ratio: str | None) -> Fraction | Decimal | None:
+    if price is None:
+        return None
+    decimal_price = Decimal(price)
+    if ratio is not None:
+        exact = Fraction(ratio)
+        # An older worker can still write the decimal column on its own.
+        if display_decimal(exact) == decimal_price:
+            return exact
+    return decimal_price
 
 
 class AutomationStore:
@@ -93,14 +106,17 @@ class AutomationStore:
             or previous.dex != target.dex
         )
         if market_changed:
-            connection.execute("update rule_state set baseline_price = null")
+            connection.execute("update rule_state set baseline_price = null, baseline_ratio = null")
             connection.execute("delete from cursors")
             return
         previous_pairs = {rule.id: rule.trigger.pair_id for rule in previous.rules}
         target_pairs = {rule.id: rule.trigger.pair_id for rule in target.rules}
         for rule_id in previous_pairs.keys() | target_pairs.keys():
             if previous_pairs.get(rule_id) != target_pairs.get(rule_id):
-                connection.execute("update rule_state set baseline_price = null where rule_id = ?", (rule_id,))
+                connection.execute(
+                    "update rule_state set baseline_price = null, baseline_ratio = null where rule_id = ?",
+                    (rule_id,),
+                )
 
     def config_generation(self) -> int:
         with self.connect() as connection:
@@ -114,6 +130,7 @@ class AutomationStore:
 
     def _init_db(self) -> None:
         with self.connect() as connection:
+            connection.execute("BEGIN IMMEDIATE")
             connection.execute("""create table if not exists uncertain_executions (
                 run_id integer primary key references runs(id),
                 rpc_url text not null, chain_id text not null,
@@ -127,11 +144,15 @@ class AutomationStore:
                 create table if not exists rule_state (
                     rule_id text primary key,
                     baseline_price text,
+                    baseline_ratio text,
                     last_action_at text,
                     updated_at text not null
                 )
                 """
             )
+            columns = connection.execute("pragma table_info(rule_state)").fetchall()
+            if not any(column["name"] == "baseline_ratio" for column in columns):
+                connection.execute("alter table rule_state add column baseline_ratio text")
             connection.execute(
                 """
                 create table if not exists runs (
@@ -348,14 +369,13 @@ class AutomationStore:
     def get_rule_state(self, rule_id: str) -> RuleRuntimeState:
         with self.connect() as connection:
             row = connection.execute(
-                "select baseline_price, last_action_at from rule_state where rule_id = ?",
+                "select baseline_price, baseline_ratio, last_action_at from rule_state where rule_id = ?",
                 (rule_id,),
             ).fetchone()
         if row is None:
             return RuleRuntimeState()
-        baseline = row["baseline_price"]
         return RuleRuntimeState(
-            baseline_price=Decimal(baseline) if baseline else None,
+            baseline_price=_read_baseline(row["baseline_price"], row["baseline_ratio"]),
             last_action_at=_parse_datetime(row["last_action_at"]),
         )
 
@@ -365,20 +385,27 @@ class AutomationStore:
 
     @staticmethod
     def _save_rule_state(connection, rule_id: str, state: RuleRuntimeState) -> None:
+        price = state.baseline_price
+        ratio = None
+        if isinstance(price, Fraction):
+            ratio = str(price)
+            price = display_decimal(price)
         connection.execute(
             """
                 insert into rule_state (
-                    rule_id, baseline_price, last_action_at, updated_at
+                    rule_id, baseline_price, baseline_ratio, last_action_at, updated_at
                 )
-                values (?, ?, ?, ?)
+                values (?, ?, ?, ?, ?)
                 on conflict(rule_id) do update set
                     baseline_price = excluded.baseline_price,
+                    baseline_ratio = excluded.baseline_ratio,
                     last_action_at = excluded.last_action_at,
                     updated_at = excluded.updated_at
                 """,
             (
                 rule_id,
-                str(state.baseline_price) if state.baseline_price is not None else None,
+                str(price) if price is not None else None,
+                ratio,
                 state.last_action_at.isoformat() if state.last_action_at is not None else None,
                 _utc_now_iso(),
             ),

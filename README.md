@@ -113,7 +113,10 @@ Each rule has a unique ID, a trigger and an action.
 [config.example.yaml](config.example.yaml) shows the full shape.
 
 - **Trigger `price_move`** stores the first price it sees as the baseline and fires when
-  the pair price moves by `threshold_bps`. After a dry-run action, the current price
+  the pair price moves by at least `threshold_bps` in the configured direction.
+  The worker compares exact reserve ratios, including after a restart. Existing
+  decimal baselines keep their saved values until replaced.
+  After a dry-run action, the current price
   becomes the baseline. After a confirmed swap, the next observed price does, so a swap's
   own price impact cannot trigger the rule again.
 - **Action `swap_exact_in`** quotes the input, applies `max_slippage_bps` and calls
