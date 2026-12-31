@@ -123,7 +123,10 @@ Each rule has a unique ID, a trigger and an action.
 - **`min_price`** is optional, and you should set it. It is the fewest output tokens per
   source token that the rule accepts, after the pool fee and price impact. Below it, the
   rule skips with `below_min_price` and stays armed. The limit is part of the signed
-  minimum output, so the swap also reverts if the price falls before it runs.
+  minimum output, so the swap also reverts if the price falls before it runs. The
+  worker multiplies the configured input by `min_price` exactly and rounds the
+  result up to 30 decimal places. A minimum above every possible quote keeps
+  the rule armed.
 
 Without `min_price`, somebody can move the pool price on purpose to trigger the rule and
 trade against it. The trigger, the quote and `max_slippage_bps` all use the pool's current

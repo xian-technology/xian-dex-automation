@@ -173,6 +173,28 @@ def with_min_price(worker, rule, min_price: str) -> None:
     worker.config.rules = [rule]
 
 
+@pytest.mark.parametrize(
+    ("amount", "price", "quote"),
+    [
+        # The exact product exceeds this quote by 10**-60.
+        (f"{10**31}.{'0' * 29}1", f"1.{'0' * 29}1", f"{10**31 + 10}.{'0' * 29}1"),
+        # Each operand fits a contract decimal, while the minimum cannot be met.
+        ("9" * 61, "9" * 61, "10"),
+    ],
+)
+def test_full_precision_price_limits_keep_the_rule_armed(tmp_path, network, amount, price, quote):
+    worker, store, rule = make_worker(tmp_path, execute=True)
+    rule.action = SwapExactInActionConfig(src="currency", amount_in=amount, min_price=price)
+    dex = FakeDex(quote=Decimal(quote))
+    before = store.get_rule_state(rule.id)
+
+    result = asyncio.run(worker.evaluate_pair(dex, 1))[0]
+
+    assert result["reason"] == "below_min_price"
+    assert store.get_rule_state(rule.id) == before
+    assert dex.swap_calls == []
+
+
 @pytest.mark.parametrize("execute", [False, True])
 def test_a_rule_never_trades_below_its_minimum_price(tmp_path, network, execute):
     worker, store, rule = make_worker(tmp_path, execute=execute)
@@ -203,33 +225,26 @@ def test_the_signed_minimum_output_respects_both_limits(tmp_path, network, min_p
     assert dex.swap_calls[0]["amount_out_min"] == Decimal(minimum)
 
 
-def test_worker_records_quote_failures(tmp_path) -> None:
-    worker, store, rule = make_worker(tmp_path, execute=True)
-    dex = FakeDex(quote_error=RuntimeError("quote failed"))
+@pytest.mark.parametrize(
+    ("failure", "reason", "message", "attempts"),
+    [
+        ("quote_error", "quote_failed", "quote failed", 0),
+        ("swap_error", "submission_failed", "swap failed", 1),
+    ],
+)
+def test_worker_records_trade_failures(tmp_path, failure, reason, message, attempts):
+    worker, store, _ = make_worker(tmp_path, execute=True)
+    dex = FakeDex(**{failure: RuntimeError(message)})
 
     result = asyncio.run(worker.evaluate_pair(dex, 1))[0]
 
     assert result["status"] == "failed"
-    assert result["reason"] == "quote_failed"
-    assert dex.swap_calls == []
+    assert result["reason"] == reason
+    assert len(dex.swap_calls) == attempts
     runs = store.list_runs()
     assert runs[0]["status"] == "failed"
-    assert runs[0]["reason"] == "quote_failed"
-    assert runs[0]["details"]["error"] == "quote failed"
-
-
-def test_worker_records_submission_failures(tmp_path) -> None:
-    worker, store, rule = make_worker(tmp_path, execute=True)
-    dex = FakeDex(swap_error=RuntimeError("swap failed"))
-
-    result = asyncio.run(worker.evaluate_pair(dex, 1))[0]
-
-    assert result["status"] == "failed"
-    assert result["reason"] == "submission_failed"
-    runs = store.list_runs()
-    assert runs[0]["status"] == "failed"
-    assert runs[0]["reason"] == "submission_failed"
-    assert runs[0]["details"]["error"] == "swap failed"
+    assert runs[0]["reason"] == reason
+    assert runs[0]["details"]["error"] == message
 
 
 @pytest.mark.parametrize(

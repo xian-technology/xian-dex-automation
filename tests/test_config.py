@@ -63,7 +63,7 @@ def test_install_contracting_decimal_context_for_async_tasks() -> None:
         decimal.setcontext(previous)
 
 
-@pytest.mark.parametrize("value", ["0", "-1", "nan", True])
+@pytest.mark.parametrize("value", ["0", "-1", "nan", True, "1e61", 2**512])
 def test_min_price_must_be_a_positive_exact_amount(value) -> None:
     with pytest.raises(ValidationError):
         SwapExactInActionConfig(src="currency", amount_in="1", min_price=value)

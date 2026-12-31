@@ -10,6 +10,9 @@ Earlier releases are on [GitHub](https://github.com/xian-technology/xian-dex-aut
 
 - During swap recovery, a malformed nonce or block height from a node keeps
   the swap pending until the service can verify its outcome.
+- Large or highly precise amounts respect the full `min_price` limit. A limit
+  above any possible quote leaves the rule armed. Amounts outside the contract
+  range produce a configuration error.
 
 ## 0.2.0 - 2026-12-28
 

@@ -2,16 +2,13 @@ from __future__ import annotations
 
 import os
 import tempfile
-from decimal import ROUND_CEILING, Decimal
+from decimal import ROUND_CEILING, Context, Decimal
 from pathlib import Path
 from typing import Literal, Self
 
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
-from xian_runtime_types.decimal import CONTEXT, canonical_fixed
-
-# The smallest amount a contract can represent.
-CONTRACT_UNIT = Decimal(1).scaleb(-30)
+from xian_runtime_types.decimal import MAX_SCALED_DIGITS, MIN_DECIMAL, canonical_fixed
 
 
 class ConfigLoader(yaml.SafeLoader):
@@ -24,7 +21,10 @@ ConfigLoader.add_constructor("tag:yaml.org,2002:float", yaml.SafeLoader.construc
 def exact_amount(value: object) -> Decimal:
     if not isinstance(value, (str, int, Decimal)) or isinstance(value, bool):
         raise ValueError("an amount must be decimal text, an integer or an exact decimal")
-    return Decimal(canonical_fixed(value))
+    try:
+        return Decimal(canonical_fixed(value))
+    except OverflowError as exc:
+        raise ValueError("amount exceeds the contract decimal range") from exc
 
 
 class Settings(BaseModel):
@@ -125,8 +125,11 @@ class SwapExactInActionConfig(Settings):
         """The least output this action accepts, whatever the pool quotes."""
         if self.min_price is None:
             return Decimal(0)
-        minimum = CONTEXT.multiply(self.amount_in, self.min_price)
-        return minimum.quantize(CONTRACT_UNIT, rounding=ROUND_CEILING, context=CONTEXT)
+        # Keep the whole product before rounding up. A minimum larger than
+        # any possible quote simply keeps the rule armed.
+        context = Context(prec=2 * MAX_SCALED_DIGITS, rounding=ROUND_CEILING)
+        minimum = context.multiply(self.amount_in, self.min_price)
+        return context.quantize(minimum, MIN_DECIMAL)
 
 
 class RuleConfig(Settings):
