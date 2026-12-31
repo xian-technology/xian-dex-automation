@@ -23,7 +23,10 @@ The vault checks the requested input against its limits. If the router
 rounds that input down to the source token's precision, the vault
 approves and records only the amount the router will spend. For example,
 with whole-token inputs a request for 2.99 spends 2 from the budget.
-The signed minimum output still applies in full.
+The signed minimum output still applies in full. The vault checks the
+source balance around approval and execution. If a token debits more than
+the quoted input, the trade rolls back without consuming budget or starting
+the cooldown. Deposits and withdrawals also reject extra sender charges.
 
 ## Deploy And Fund
 

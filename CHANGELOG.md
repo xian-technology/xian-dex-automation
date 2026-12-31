@@ -8,6 +8,8 @@ Earlier releases are on [GitHub](https://github.com/xian-technology/xian-dex-aut
 
 ### Fixed
 
+- A token fee charged on top of a transfer can no longer push a vault
+  trade over its cap or overcharge a deposit or withdrawal.
 - The strategy vault approves and records only the input the router
   spends when the source token has a lower precision than the request.
 - Price triggers now include exact threshold moves even when the baseline

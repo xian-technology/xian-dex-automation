@@ -94,6 +94,10 @@ def require_token(token: str):
     return importlib.import_module(token)
 
 
+def check_debit(token, account: str, before, amount):
+    assert before - token.balance_of(account) <= amount, "VAULT: EXCESSIVE_DEBIT"
+
+
 @export
 def get_strategy():
     return {
@@ -120,7 +124,9 @@ def deposit(token: str, amount: decimal):
     assert amount > 0, "VAULT: INVALID_AMOUNT"
     token_contract = require_token(token)
     balance_before = token_contract.balance_of(ctx.this)
+    owner_before = token_contract.balance_of(ctx.caller)
     token_contract.transfer_from(amount, ctx.this, ctx.caller)
+    check_debit(token_contract, ctx.caller, owner_before, amount)
     received = token_contract.balance_of(ctx.this) - balance_before
     assert received > 0, "VAULT: NO_TOKENS_RECEIVED"
     Deposited({"token": token, "amount": received})
@@ -132,8 +138,10 @@ def withdraw(token: str, amount: decimal):
     require_owner()
     assert amount > 0, "VAULT: INVALID_AMOUNT"
     token_contract = require_token(token)
-    assert token_contract.balance_of(ctx.this) >= amount, "VAULT: INSUFFICIENT_BALANCE"
+    balance_before = token_contract.balance_of(ctx.this)
+    assert balance_before >= amount, "VAULT: INSUFFICIENT_BALANCE"
     token_contract.transfer(amount, settings["owner"])
+    check_debit(token_contract, ctx.this, balance_before, amount)
     Withdrawn({"token": token, "amount": amount})
     return amount
 
@@ -231,7 +239,8 @@ def execute_swap(amount_in: decimal, amount_out_min: decimal, deadline: datetime
 
     source_token = require_token(settings["src"])
     output_token = require_token(settings["token_out"])
-    assert source_token.balance_of(ctx.this) >= amount_in, "VAULT: INSUFFICIENT_BALANCE"
+    source_before = source_token.balance_of(ctx.this)
+    assert source_before >= amount_in, "VAULT: INSUFFICIENT_BALANCE"
     output_before = output_token.balance_of(ctx.this)
     source_token.approve(amount_in, DEX_CONTRACT)
     dex.swapExactTokenForToken(
@@ -242,6 +251,7 @@ def execute_swap(amount_in: decimal, amount_out_min: decimal, deadline: datetime
         to=ctx.this,
         deadline=deadline,
     )
+    check_debit(source_token, ctx.this, source_before, amount_in)
     amount_out = output_token.balance_of(ctx.this) - output_before
     assert amount_out >= amount_out_min, "VAULT: INSUFFICIENT_OUTPUT"
 

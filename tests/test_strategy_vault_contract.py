@@ -14,6 +14,7 @@ VAULT_PATH = ROOT / "contracts" / "con_dex_strategy_vault.py"
 TOKEN_CODE = """
 balances = Hash(default_value=0)
 approvals = Hash(default_value=0)
+sender_fee = Hash(default_value=0)
 
 @construct
 def seed():
@@ -27,7 +28,7 @@ def balance_of(address: str):
 def transfer(amount: decimal, to: str):
     assert amount > 0
     assert balances[ctx.caller] >= amount
-    balances[ctx.caller] -= amount
+    balances[ctx.caller] -= amount + sender_fee[ctx.caller]
     balances[to] += amount
 
 @export
@@ -41,7 +42,7 @@ def transfer_from(amount: decimal, to: str, main_account: str):
     assert approvals[main_account, ctx.caller] >= amount
     assert balances[main_account] >= amount
     approvals[main_account, ctx.caller] -= amount
-    balances[main_account] -= amount
+    balances[main_account] -= amount + sender_fee[main_account]
     balances[to] += amount
 
 @export
@@ -166,6 +167,31 @@ class TestStrategyVaultContract(unittest.TestCase):
         self.assertEqual(self.currency.balance_of(address="con_strategy"), 998)
         self.assertEqual(self.vault.get_strategy()["spent_total"], 2)
         self.assertEqual(self.currency.approvals["con_strategy", "con_dex"], 0)
+
+    def test_sender_fees_cannot_exceed_the_trade_cap(self) -> None:
+        self.client.raw_driver.set("currency.sender_fee:con_strategy", 1)
+        with self.assertRaisesRegex(AssertionError, "EXCESSIVE_DEBIT"):
+            self.execute()
+        self.assertEqual(self.currency.balance_of(address="con_strategy"), 1000)
+        self.assertEqual(self.output.balance_of(address="con_strategy"), 0)
+        self.assertEqual(self.vault.get_strategy()["spent_total"], 0)
+        self.assertIsNone(self.vault.get_strategy()["last_execution"])
+
+    def test_sender_fees_cannot_overcharge_the_owner(self) -> None:
+        self.client.raw_driver.set("currency.sender_fee:" + self.owner, 1)
+        self.currency.approve(amount=100, to="con_strategy", signer=self.owner)
+        with self.assertRaisesRegex(AssertionError, "EXCESSIVE_DEBIT"):
+            self.vault.deposit(token="currency", amount=100, signer=self.owner)
+        self.assertEqual(self.currency.balance_of(address="con_strategy"), 1000)
+        self.assertEqual(self.currency.balance_of(address=self.owner), 999000)
+        self.assertEqual(self.currency.approvals[self.owner, "con_strategy"], 100)
+
+    def test_sender_fees_cannot_overcharge_the_vault_on_withdrawal(self) -> None:
+        self.client.raw_driver.set("currency.sender_fee:con_strategy", 1)
+        with self.assertRaisesRegex(AssertionError, "EXCESSIVE_DEBIT"):
+            self.vault.withdraw(token="currency", amount=100, signer=self.owner)
+        self.assertEqual(self.currency.balance_of(address="con_strategy"), 1000)
+        self.assertEqual(self.currency.balance_of(address=self.owner), 999000)
 
     def test_keeper_authority_pause_and_owner_only_withdrawal(self) -> None:
         with self.assertRaises(AssertionError):
