@@ -6,6 +6,11 @@ Earlier releases are on [GitHub](https://github.com/xian-technology/xian-dex-aut
 
 ## Unreleased
 
+### Fixed
+
+- During swap recovery, a malformed nonce or block height from a node keeps
+  the swap pending until the service can verify its outcome.
+
 ## 0.2.0 - 2026-12-28
 
 ### Added

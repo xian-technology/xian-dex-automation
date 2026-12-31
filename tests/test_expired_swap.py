@@ -104,6 +104,38 @@ def test_a_broken_nonce_is_no_evidence(monkeypatch, answer):
         asyncio.run(t.expired_unused())
 
 
+@pytest.mark.parametrize(
+    "fields",
+    [
+        {"value": None},
+        {"value": "AA=="},
+        {"value": "Ng==?"},
+        {"info": "str"},
+        {"height": 90.5},
+        {"height": "9_0"},
+    ],
+)
+def test_a_malformed_state_reply_cannot_expire_a_swap(monkeypatch, fields):
+    t = node(monkeypatch, block=90, time=AFTER, nonce=6, nonce_block=90)
+    reply = nonce_answer(6, height=90)
+    reply["result"]["response"].update(fields)
+    monkeypatch.setattr(
+        "xian_dex_automation.submission.tr.abci_query_async", AsyncMock(return_value=reply)
+    )
+    with pytest.raises(ValueError):
+        asyncio.run(t.expired_unused())
+
+
+def test_an_untyped_absent_nonce_allows_expiry(monkeypatch):
+    t = node(monkeypatch, block=90, time=AFTER, nonce=None, nonce_block=90)
+    reply = nonce_answer(None, height=90)
+    reply["result"]["response"].update(value="AA==", info="", height=90)
+    monkeypatch.setattr(
+        "xian_dex_automation.submission.tr.abci_query_async", AsyncMock(return_value=reply)
+    )
+    assert asyncio.run(t.expired_unused())
+
+
 def test_an_expired_swap_ends_when_execution_is_disabled(tmp_path, monkeypatch):
     store = attempted(tmp_path)
     network = Network()

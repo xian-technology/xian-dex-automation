@@ -1,6 +1,8 @@
 """Signed submission identity and transport; no replacement signing on recovery."""
 
 import json
+import re
+from base64 import b64decode
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
@@ -101,7 +103,8 @@ class SwapTransport:
         )
         response = data["result"]["response"]
         nonce = _committed_nonce(response)
-        return nonce is not None and nonce >= payload["nonce"], int(response["height"])
+        height = _unsigned_integer(str(response["height"]))
+        return nonce is not None and nonce >= payload["nonce"], height
 
     async def broadcast(self) -> str | None:
         await self._check_chain()
@@ -150,13 +153,19 @@ def _admission_code(result: dict) -> int:
     return code
 
 
-def _committed_nonce(response: dict) -> int | None:
-    if response["value"] in (None, "AA=="):
-        return None
-    text = tr.decode_str(response["value"])
-    if response["info"] != "int" or not text.isdecimal() or str(int(text)) != text:
-        raise ValueError("invalid committed nonce")
+def _unsigned_integer(text: str) -> int:
+    if not re.fullmatch(r"0|[1-9][0-9]*", text):
+        raise ValueError("invalid committed nonce or height")
     return int(text)
+
+
+def _committed_nonce(response: dict) -> int | None:
+    value = response["value"]
+    if value in (None, "AA==") and response.get("info") in (None, ""):
+        return None
+    if response.get("info") != "int" or not isinstance(value, str):
+        raise ValueError("invalid committed nonce")
+    return _unsigned_integer(b64decode(value, validate=True).decode("ascii"))
 
 
 def parse_node_time(value: str | None) -> datetime | None:

@@ -24,6 +24,8 @@ that was signed but never sent ends as failed then. One that may have been sent 
 as failed once a block is past its deadline and the nonce, read at that block or
 later, is unused: no block can run the swap any more. With nodes at different heights
 behind one RPC address, this can take a few polls longer.
+A malformed nonce or block height keeps the swap pending. Check the node
+response if the same recovery error appears repeatedly.
 A full node transaction pool keeps the swap pending so recovery can retry the
 same signed bytes when the node has capacity.
 
