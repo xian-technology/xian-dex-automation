@@ -2,15 +2,16 @@
 
 import asyncio
 import json
+from contextlib import asynccontextmanager
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
-from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
 from test_execution_journal import prepared_swap
 from test_reconciliation import Network, recover
 from test_submission_recovery import nonce_answer, transport
+from xian_py.models import NodeStatus
 from xian_py.transaction import create_tx, prepare_transaction
 from xian_py.wallet import Wallet
 
@@ -37,7 +38,7 @@ def attempted(tmp_path):
     return store
 
 
-def node(monkeypatch, *, block, time, nonce, nonce_block, reads=None):
+def node(monkeypatch, *, block, time, nonce, nonce_block, reads=None, network=None):
     """A node, or a load balancer whose answers come from different heights."""
     result = transport()
     result.prepared = swap_with_deadline()
@@ -45,7 +46,14 @@ def node(monkeypatch, *, block, time, nonce, nonce_block, reads=None):
 
     async def status():
         reads.append("time")
-        return SimpleNamespace(latest_block_height=block, latest_block_time_iso=time)
+        return NodeStatus.from_status_response(
+            {
+                "result": {
+                    "node_info": {"network": network or result.prepared.chain_id},
+                    "sync_info": {"latest_block_height": block, "latest_block_time": time},
+                }
+            }
+        )
 
     async def query(url, path, **_):
         reads.append("nonce")
@@ -63,7 +71,10 @@ BEFORE = "2026-12-27T12:00:00.499999999Z"
 @pytest.mark.parametrize(
     "block,time,nonce,nonce_block,expired",
     [
+        (1, AFTER, None, 1, True),
         (90, AFTER, 6, 90, True),
+        ("90", AFTER, 6, 90, True),
+        ("90", "2026-12-27T13:00:00.500000+01:00", 6, 90, True),
         (90, AFTER, None, 90, True),
         (90, AFTER, 6, 91, True),
         (90, "2026-12-27T12:00:00.5Z", 6, 90, True),
@@ -93,6 +104,24 @@ def test_the_time_is_read_before_the_nonce(monkeypatch):
 def test_another_chain_never_expires_a_swap(monkeypatch):
     t = node(monkeypatch, block=90, time=AFTER, nonce=6, nonce_block=90)
     t.client.get_chain_id = AsyncMock(return_value="other-chain")
+    with pytest.raises(ValueError, match="chain"):
+        asyncio.run(t.expired_unused())
+
+
+@pytest.mark.parametrize("height", [True, -1, 0, 90.5, "090", "9_0"])
+def test_a_coerced_status_height_is_not_proof_of_expiry(monkeypatch, height):
+    t = node(monkeypatch, block=height, time=AFTER, nonce=6, nonce_block=90)
+    assert not asyncio.run(t.expired_unused())
+
+
+@pytest.mark.parametrize("time", ["2026-12-28", "2026-12-28T12:00:00", "2026-12-28T12:00:00.0"])
+def test_a_status_without_an_explicit_time_zone_cannot_expire_a_swap(monkeypatch, time):
+    t = node(monkeypatch, block=90, time=time, nonce=6, nonce_block=90)
+    assert not asyncio.run(t.expired_unused())
+
+
+def test_the_status_providing_the_clock_must_itself_match_the_chain(monkeypatch):
+    t = node(monkeypatch, block=90, time=AFTER, nonce=6, nonce_block=90, network="another-chain")
     with pytest.raises(ValueError, match="chain"):
         asyncio.run(t.expired_unused())
 
@@ -134,6 +163,29 @@ def test_an_untyped_absent_nonce_allows_expiry(monkeypatch):
         "xian_dex_automation.submission.tr.abci_query_async", AsyncMock(return_value=reply)
     )
     assert asyncio.run(t.expired_unused())
+
+
+def test_recovery_keeps_the_same_signed_swap_until_the_clock_is_verified(tmp_path, monkeypatch):
+    store = attempted(tmp_path)
+    original = store.pending_execution()
+    network = Network()
+
+    @asynccontextmanager
+    async def transport_for(prepared):
+        assert prepared == original.prepared
+        yield rpc
+
+    network.transport = transport_for
+    rpc = node(monkeypatch, block=90.5, time=AFTER, nonce=6, nonce_block=90)
+    rpc.client.wait_for_tx = AsyncMock(side_effect=asyncio.TimeoutError)
+    assert recover(store, monkeypatch, network, allow_broadcast=False)["status"] == "pending"
+
+    reopened = AutomationStore(tmp_path / "state.sqlite3")
+    assert reopened.pending_execution().prepared == original.prepared
+    rpc = node(monkeypatch, block="90", time=AFTER, nonce=6, nonce_block=90)
+    rpc.client.wait_for_tx = AsyncMock(side_effect=asyncio.TimeoutError)
+    assert recover(reopened, monkeypatch, network, allow_broadcast=False)["status"] == "failed"
+    assert reopened.pending_execution() is None
 
 
 def test_an_expired_swap_ends_when_execution_is_disabled(tmp_path, monkeypatch):

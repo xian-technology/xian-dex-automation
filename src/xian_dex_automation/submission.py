@@ -10,7 +10,7 @@ from typing import Any
 from xian_py import XianAsync
 from xian_py import transaction as tr
 from xian_py.exception import TxTimeoutError
-from xian_py.models import TransactionReceipt
+from xian_py.models import NodeStatus, TransactionReceipt
 from xian_py.transaction import PreparedTransaction
 
 
@@ -69,9 +69,12 @@ class SwapTransport:
     async def __aexit__(self, *args):
         await self.client.__aexit__(*args)
 
-    async def _check_chain(self):
-        if await self.client.get_chain_id() != self.prepared.chain_id:
+    def _require_chain(self, network: str | None):
+        if network != self.prepared.chain_id:
             raise ValueError("RPC chain does not match the persisted transaction chain")
+
+    async def _check_chain(self):
+        self._require_chain(await self.client.get_chain_id())
 
     async def nonce_consumed(self) -> bool:
         used, _height = await self._read_nonce()
@@ -84,15 +87,14 @@ class SwapTransport:
         proves that no earlier block ran it, but only when it is read at that block
         or later: behind a load balancer, a node that lags would not know the swap.
         """
-        await self._check_chain()
         status = await self.client.get_node_status()
-        block_time = parse_node_time(status.latest_block_time_iso)
-        if status.latest_block_height is None or block_time is None:
-            return False
-        if block_time < self.prepared.deadline:
+        self._require_chain(status.network)
+        block = _committed_height(status)
+        block_time = parse_node_time(status.latest_block_time_iso, require_timezone=True)
+        if block is None or block_time is None or block_time < self.prepared.deadline:
             return False
         used, height = await self._read_nonce()
-        return not used and height >= status.latest_block_height
+        return not used and height >= block
 
     async def _read_nonce(self) -> tuple[bool, int]:
         """Return whether the committed state used the saved nonce, and its height."""
@@ -168,7 +170,17 @@ def _committed_nonce(response: dict) -> int | None:
     return _unsigned_integer(b64decode(value, validate=True).decode("ascii"))
 
 
-def parse_node_time(value: str | None) -> datetime | None:
+def _committed_height(status: NodeStatus) -> int | None:
+    # The SDK coerces display values to int, including booleans and fractional
+    # numbers. Only an exact positive block height is evidence for recovery.
+    height = status.latest_block_height
+    raw = status.raw["result"]["sync_info"].get("latest_block_height")
+    if height is None or height <= 0 or str(raw) != str(height):
+        return None
+    return height
+
+
+def parse_node_time(value: str | None, *, require_timezone: bool = False) -> datetime | None:
     if not value:
         return None
     try:
@@ -176,5 +188,5 @@ def parse_node_time(value: str | None) -> datetime | None:
     except ValueError:
         return None
     if parsed.tzinfo is None:
-        return parsed.replace(tzinfo=UTC)
+        return None if require_timezone else parsed.replace(tzinfo=UTC)
     return parsed.astimezone(UTC)

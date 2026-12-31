@@ -146,6 +146,8 @@ rejected.
 - Only one swap can be pending at a time, across all rules.
 - If the outcome cannot be found, only the affected rule stops. A missing receipt never
   counts as success or failure.
+- With execution disabled, expiry requires a block time with its time zone and a
+  valid height on the saved chain, plus an unused nonce at that height or later.
 - Do not delete the database to resume trading: the original transaction may have run.
 - Use one signer and one database, on a local disk, per service.
 

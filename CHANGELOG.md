@@ -16,7 +16,9 @@ Earlier releases are on [GitHub](https://github.com/xian-technology/xian-dex-aut
   price is a repeating decimal. Large price moves and long cooldowns no
   longer interrupt rule evaluation.
 - During swap recovery, a malformed nonce or block height from a node keeps
-  the swap pending until the service can verify its outcome.
+  the swap pending until the service can verify its outcome. The status
+  providing the deadline clock must itself identify the saved chain and
+  include a time zone and an exact positive block height.
 - Large or highly precise amounts respect the full `min_price` limit. A limit
   above any possible quote leaves the rule armed. Amounts outside the contract
   range produce a configuration error.
