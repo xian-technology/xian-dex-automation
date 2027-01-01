@@ -51,7 +51,11 @@ def keeper(tmp_path, monkeypatch):
 
 
 def prepare(dex, record, monkeypatch):
-    estimate = {"estimated": 1000, "simulation": {"status": 0}}
+    simulation = {
+        "status": 0, "chi_used": 1000, "max_tx_chi": 200_000,
+        "tx_fee_mode": "paid_metered", "chi_rate": "500", "estimated_fee": "2",
+    }
+    estimate = {"estimated": 1000, "simulation": simulation}
     policy = {"version": 2, "transition_chi": 4096}
 
     async def get_state(_client, _contract, name, *_keys):

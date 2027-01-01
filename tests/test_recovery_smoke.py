@@ -204,6 +204,9 @@ def test_revert_probe_signs_a_swap_that_only_the_chain_refuses(monkeypatch):
             session=object(),
             get_chain_id=AsyncMock(return_value="xian-local"),
             estimate_chi=estimate_chi,
+            get_fee_policy=AsyncMock(return_value={
+                "tx_fee_mode": "paid_metered", "max_tx_chi": 200_000, "chi_rate": 500,
+            }),
         )
         return self
 

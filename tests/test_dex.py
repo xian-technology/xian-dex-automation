@@ -282,9 +282,17 @@ def test_short_deadline_clamps_margin_and_remains_after_chain_time() -> None:
     assert deadline == {"__time__": [2026, 7, 12, 12, 0, 1, 0]}
 
 
-def test_prepare_call_uses_sdk_bytes_and_does_not_broadcast(monkeypatch):
+@pytest.mark.parametrize(
+    ("quoted", "cap", "supplied"),
+    [(False, 200_000, 1244), (True, 1239, 1239), (False, 1237, 1237)],
+)
+def test_prepare_call_uses_sdk_bytes_and_does_not_broadcast(monkeypatch, quoted, cap, supplied):
     from xian_py.transaction import prepare_transaction
 
+    policy = {"max_tx_chi": cap, "tx_fee_mode": "paid_metered", "chi_rate": 500}
+    simulation = {"status": 0, "chi_used": 1234}
+    if quoted:
+        simulation.update(dict(policy, chi_rate="500", estimated_fee="2.468"))
     wallet = Wallet("1" * 64)
     dex = DexClient(AutomationConfig(network={"chain_id": "xian-local"}))
     dex.wallet_address = wallet.public_key
@@ -293,7 +301,8 @@ def test_prepare_call_uses_sdk_bytes_and_does_not_broadcast(monkeypatch):
         node_url="http://127.0.0.1:26657",
         session=object(),
         get_chain_id=AsyncMock(return_value="xian-local"),
-        estimate_chi=AsyncMock(return_value={"estimated": 1234, "simulation": {}}),
+        get_fee_policy=AsyncMock(return_value=policy),
+        estimate_chi=AsyncMock(return_value={"estimated": 1234, "simulation": simulation}),
     )
     monkeypatch.setattr("xian_py.transaction.get_nonce_async", AsyncMock(return_value=7))
     broadcast = AsyncMock()
@@ -310,7 +319,8 @@ def test_prepare_call_uses_sdk_bytes_and_does_not_broadcast(monkeypatch):
     payload = json.loads(prepared.transaction.json_bytes)["payload"]
     assert payload["kwargs"] == {"amountIn": {"__fixed__": "5.25"}}
     assert payload["nonce"] == 7
-    assert payload["chi_supplied"] == 1244  # the estimate plus the swap margin
+    assert payload["chi_supplied"] == supplied
+    assert dex.client.get_fee_policy.await_count == int(not quoted)
     assert payload["sender"] == wallet.public_key
     assert prepared.transaction == prepare_transaction(prepared.transaction.json_bytes)
     broadcast.assert_not_called()

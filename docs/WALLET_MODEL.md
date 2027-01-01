@@ -110,10 +110,11 @@ uv run --extra dev python scripts/bootstrap_strategy_vault.py --execute
 ```
 
 The helper treats 100 currency as a minimum floor. Once the exact keeper call
-kwargs are known, it estimates that same call, turns the estimate into the
-chi to supply with `swap_chi_to_supply` (the estimate plus a fixed 10-chi
-margin), reads the state key `chi_cost.S:value`, and raises the target to
-`ceil(supplied_chi / chi_cost)` when necessary. `--keeper-gas-funding` remains
+kwargs are known, it estimates that same call. It adds up to 10 chi without
+exceeding the transaction cap. It reads the cap, fee mode and rate in chi per
+XIAN from the simulation or, for older nodes, from committed state. On paid
+networks the target rises to `ceil(supplied_chi / chi_rate)` when necessary.
+Free metered networks need no extra funds above the configured floor. `--keeper-gas-funding` remains
 an operator-specified minimum override. The prepared call plan and the
 supplied chi are reused unchanged for submission, and the safe JSON output includes all funding inputs and the
 resulting top-up.

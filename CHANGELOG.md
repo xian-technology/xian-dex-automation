@@ -8,6 +8,9 @@ Earlier releases are on [GitHub](https://github.com/xian-technology/xian-dex-aut
 
 ### Fixed
 
+- The swap margin now fits the chain's transaction cap, including for keeper
+  exercises. A free metered network no longer raises keeper funding above the
+  configured floor to cover a nonexistent fee.
 - Strategy vaults reject blank keeper accounts on deployment and rotation.
   A rejected rotation leaves the running strategy and current keeper in place.
 - A token fee charged on top of a transfer can no longer push a vault

@@ -9,7 +9,7 @@ from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from typing import Any
 
-from xian_py import MAX_TX_CHI, chi_to_supply
+from xian_py import MAX_TX_CHI, FeePolicy, chi_to_supply, fee_policy_from_simulation
 from xian_py import transaction as tr
 from xian_runtime_types.decimal import CONTEXT as CONTRACTING_CONTEXT
 from xian_runtime_types.decimal import ContractingDecimal, canonical_fixed
@@ -34,9 +34,17 @@ class DexAutomationError(RuntimeError):
     pass
 
 
-def swap_chi_to_supply(estimated: int) -> int:
-    """The chi to supply for a swap whose simulation used ``estimated`` chi."""
-    return max(chi_to_supply(estimated), min(estimated + SWAP_CHI_MARGIN, MAX_TX_CHI))
+def swap_chi_to_supply(estimated: int, *, max_tx_chi: int = MAX_TX_CHI) -> int:
+    """Keep the swap margin within the network's per-transaction limit."""
+    minimum = chi_to_supply(estimated, max_tx_chi=max_tx_chi)
+    return max(minimum, min(estimated + SWAP_CHI_MARGIN, max_tx_chi))
+
+
+async def swap_budget(client: Any, estimate: dict) -> tuple[int, FeePolicy]:
+    """Use the same governed limit for journaled swaps and keeper exercises."""
+    policy = fee_policy_from_simulation(estimate["simulation"]) or await client.get_fee_policy()
+    supplied = swap_chi_to_supply(estimate["estimated"], max_tx_chi=policy["max_tx_chi"])
+    return supplied, policy
 
 
 def install_contracting_decimal_context() -> None:
@@ -388,6 +396,7 @@ class DexClient:
         simulation = estimate["simulation"]
         if simulation.get("status"):
             raise DexAutomationError(f"the swap would fail: {simulation.get('result')}")
+        supplied, _ = await swap_budget(self.client, estimate)
         nonce = await tr.get_nonce_async(
             self.client.node_url,
             self.wallet_address,
@@ -405,7 +414,7 @@ class DexClient:
                     "function": plan.function,
                     "kwargs": plan.kwargs,
                     "nonce": nonce,
-                    "chi_supplied": swap_chi_to_supply(estimate["estimated"]),
+                    "chi_supplied": supplied,
                 },
                 wallet,
             )

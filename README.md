@@ -139,6 +139,10 @@ the more such an attack pays.
 Baselines, cooldowns and recovery holds belong to the rule ID, so duplicate IDs are
 rejected.
 
+The worker simulates each swap and adds up to 10 chi to cover reserve changes.
+It clips this margin to the chain's transaction cap. An older response without
+a fee quote triggers a committed policy read before signing.
+
 ## What Happens After an Interruption
 
 - The worker saves the exact signed transaction before it sends it. After a crash it looks

@@ -31,7 +31,7 @@ from xian_dex_automation.dex import (
     ContractCallPlan,
     DexClient,
     minimum_output,
-    swap_chi_to_supply,
+    swap_budget,
 )
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -342,11 +342,12 @@ async def _prepare_exercise(
             call.kwargs,
         )
         estimated_chi = int(estimate["estimated"])
-        supplied_chi = swap_chi_to_supply(estimated_chi)
-        chi_cost = int(await dex.client.get_state("chi_cost", "S", "value"))
-        required_currency = _required_keeper_currency(
-            chi=supplied_chi,
-            chi_cost=chi_cost,
+        supplied_chi, policy = await swap_budget(dex.client, estimate)
+        chi_cost = policy["chi_rate"]
+        required_currency = (
+            Decimal(0)
+            if policy["tx_fee_mode"] == "free_metered"
+            else _required_keeper_currency(chi=supplied_chi, chi_cost=chi_cost)
         )
         details: dict[str, Any] = {
             "mode": "dry_run",

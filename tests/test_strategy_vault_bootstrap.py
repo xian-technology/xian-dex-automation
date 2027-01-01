@@ -162,7 +162,7 @@ def test_dynamic_keeper_funding_tracks_changing_chi_costs(
 
 
 class _FakeDex:
-    def __init__(self, estimate_calls: list) -> None:
+    def __init__(self, estimate_calls: list, policy: dict) -> None:
         async def estimate_chi(contract, function, kwargs, **options):
             estimate_calls.append(options)
             return {"estimated": 2_585, "simulation": {"chi_used": 2_585}}
@@ -176,6 +176,7 @@ class _FakeDex:
         )
         self.client = SimpleNamespace(
             estimate_chi=estimate_chi,
+            get_fee_policy=AsyncMock(return_value=policy),
             get_state=get_state,
             contract=lambda name: chi_cost,
         )
@@ -196,9 +197,17 @@ class _FakeDex:
         return bootstrap.ContractCallPlan("con_vault", "execute_swap", {"min": amount_out_min})
 
 
-def test_keeper_exercise_plans_the_simulated_chi_plus_the_margin(monkeypatch, tmp_path) -> None:
+@pytest.mark.parametrize(
+    ("mode", "cap", "supply", "funding"),
+    [("paid_metered", 200_000, 2595, 130), ("paid_metered", 2587, 2587, 130),
+     ("free_metered", 2588, 2588, 0)],
+)
+def test_keeper_exercise_plans_the_simulated_chi_plus_the_margin(
+    monkeypatch, tmp_path, mode, cap, supply, funding
+) -> None:
     estimate_calls: list = []
-    monkeypatch.setattr(bootstrap, "DexClient", lambda config: _FakeDex(estimate_calls))
+    policy = {"tx_fee_mode": mode, "max_tx_chi": cap, "chi_rate": 20}
+    monkeypatch.setattr(bootstrap, "DexClient", lambda config: _FakeDex(estimate_calls, policy))
     args = bootstrap._build_parser().parse_args(
         ["--keeper-private-key-file", str(tmp_path / "keeper.key")]
     )
@@ -212,12 +221,12 @@ def test_keeper_exercise_plans_the_simulated_chi_plus_the_margin(monkeypatch, tm
     plan = asyncio.run(bootstrap._prepare_exercise(config))
 
     assert estimate_calls == [{}]
-    assert (plan.supplied_chi, plan.chi_cost, plan.required_currency) == (2_595, 20, 130)
+    assert (plan.supplied_chi, plan.chi_cost, plan.required_currency) == (supply, 20, funding)
     assert plan.details["chi"] == {
         "estimated": 2_585,
-        "supplied": 2_595,
+        "supplied": supply,
         "chi_cost": 20,
-        "required_keeper_currency": "130",
+        "required_keeper_currency": str(funding),
     }
 
 
