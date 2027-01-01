@@ -6,6 +6,8 @@ Earlier releases are on [GitHub](https://github.com/xian-technology/xian-dex-aut
 
 ## Unreleased
 
+## 0.2.1 - 2027-01-01
+
 ### Fixed
 
 - The swap margin now fits the chain's transaction cap, including for keeper
