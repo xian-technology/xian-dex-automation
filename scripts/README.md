@@ -18,13 +18,14 @@ entrypoint for the strategy-vault custody model. It reads the RPC port from
 `xian-stack/.malachite-localnet/network.json` and the disposable founder key
 from the adjacent `founder.key` on standard localnets.
 
-The helper uses 100 currency as a minimum keeper-balance floor, not a guessed
-final budget. After the exact quote and deadline kwargs exist, it estimates that
-same `execute_swap` call as the keeper, adds the fixed 10-chi swap margin
-(`swap_chi_to_supply`), reads the state key `chi_cost.S:value`, and calculates
-`ceil(supplied_chi / chi_cost)`. The funding target is the greater of that live
-requirement and `--keeper-gas-funding`. The unchanged call plan then supplies
-that chi, so the estimate cannot drift from the executed kwargs.
+The default keeper balance floor is 100 XIAN. Once the quote and deadline
+are set, the helper simulates the exact `execute_swap` call as the keeper.
+It reads the fee mode, rate and transaction cap from the simulation or
+fetches the committed policy on older nodes. It adds up to 10 chi without
+exceeding that cap. Paid networks need `ceil(supplied_chi / chi_rate)` XIAN
+for the planned budget. Free metered networks need zero. The funding target
+is the greater of that requirement and `--keeper-gas-funding`. Submission
+uses the same arguments and chi budget.
 
 The default invocation is a read-only plan. Chain writes, keeper-key creation,
 and config-file creation require `--execute`; a real keeper-triggered swap
