@@ -272,6 +272,29 @@ class TestStrategyVaultContract(unittest.TestCase):
         )
         self.assertTrue(self.vault.get_strategy(signer=self.owner)["paused"])
 
+    def test_blank_keeper_cannot_pause_or_disable_an_active_strategy(self) -> None:
+        with self.assertRaisesRegex(AssertionError, "INVALID_KEEPER"):
+            self.vault.set_keeper(keeper=" \t", signer=self.owner)
+        strategy = self.vault.get_strategy(signer=self.owner)
+        self.assertEqual(strategy["keeper"], self.keeper)
+        self.assertFalse(strategy["paused"])
+        self.assertEqual(self.execute(), 200)
+
+    def test_constructor_rejects_a_blank_keeper(self) -> None:
+        with self.assertRaisesRegex(AssertionError, "INVALID_KEEPER"):
+            self.client.submit(
+                VAULT_PATH.read_text(),
+                name="con_blank_keeper",
+                constructor_args={
+                    "keeper": " \t",
+                    "pair": 1,
+                    "src": "currency",
+                    "token_out": "con_output",
+                    "max_trade_size": 1,
+                    "total_spend_cap": 10,
+                },
+            )
+
     def test_constructor_rejects_tokens_outside_the_allowed_pair(self) -> None:
         with VAULT_PATH.open() as contract_file:
             with self.assertRaises(AssertionError):

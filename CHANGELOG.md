@@ -8,6 +8,8 @@ Earlier releases are on [GitHub](https://github.com/xian-technology/xian-dex-aut
 
 ### Fixed
 
+- Strategy vaults reject blank keeper accounts on deployment and rotation.
+  A rejected rotation leaves the running strategy and current keeper in place.
 - A token fee charged on top of a transfer can no longer push a vault
   trade over its cap or overcharge a deposit or withdrawal.
 - The strategy vault approves and records only the input the router

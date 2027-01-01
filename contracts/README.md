@@ -17,7 +17,8 @@ The contract starts paused and enforces all of these limits on-chain:
 The keeper can execute and can pause, but cannot unpause, withdraw, change the
 strategy, increase limits, or redirect swap output. Changing the keeper or
 tightening a limit pauses the vault and requires the owner to review and
-unpause it.
+unpause it. Supply a nonblank keeper account on deployment and rotation.
+If the new account is blank, the vault retains its keeper and pause state.
 
 The vault checks the requested input against its limits. If the router
 rounds that input down to the source token's precision, the vault

@@ -35,6 +35,10 @@ SwapExecuted = LogEvent(
 )
 
 
+def validate_keeper_account(keeper: str):
+    assert isinstance(keeper, str) and keeper.strip() != "", "VAULT: INVALID_KEEPER"
+
+
 @construct
 def seed(
     keeper: str,
@@ -47,7 +51,7 @@ def seed(
     cooldown_seconds: int = 300,
     max_deadline_seconds: int = 300,
 ):
-    assert isinstance(keeper, str) and keeper != "", "VAULT: INVALID_KEEPER"
+    validate_keeper_account(keeper)
     assert isinstance(pair, int) and pair > 0, "VAULT: INVALID_PAIR"
     assert isinstance(src, str) and src != "", "VAULT: INVALID_SRC"
     assert isinstance(token_out, str) and token_out != src, "VAULT: INVALID_TOKEN_OUT"
@@ -149,7 +153,7 @@ def withdraw(token: str, amount: decimal):
 @export
 def set_keeper(keeper: str):
     require_owner()
-    assert isinstance(keeper, str) and keeper != "", "VAULT: INVALID_KEEPER"
+    validate_keeper_account(keeper)
     settings["keeper"] = keeper
     paused.set(True)
     return keeper
